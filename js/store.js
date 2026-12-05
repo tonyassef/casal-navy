@@ -46,6 +46,11 @@ const Store = {
       this._ls('sbconfig', cfg);
     }
     if (cfg && cfg.url && cfg.key) { this.cfg = cfg; SB.configure(cfg.url, cfg.key); }
+    // Sessão viva: quando o refresh girar os tokens no meio do uso, o
+    // novo par vai pro localStorage na hora (senão a próxima abertura
+    // reusa o refresh antigo e a sessão morre — 05/12/2026).
+    this.sessionDead = false;
+    SB.onSessionRefreshed = () => { try { this._persistSession(); } catch (e) {} };
     // callback do link mágico (#access_token=...): cria a sessão sem pedir senha
     try {
       const h = (typeof location !== 'undefined' && location.hash) || '';
@@ -104,6 +109,10 @@ const Store = {
           const st = await this._withTimeout(SB.refreshWithStatus(), 5000).catch(() => 'error');
           if (st === 'invalid') {
             // sessão recusada pelo servidor (refresh token morto/rotacionado).
+            // Marca pra avisar na entrada: entrar com o cache em silêncio
+            // deixa o usuário achando que está logado, e o envio só falha
+            // depois, com erro cru (05/12/2026: "JWT expired" no recado).
+            this.sessionDead = true;
             // NÃO apaga a sessão salva: o teardown antigo (signOut) destruía
             // casalnavy.session e o perfil salvo, e UMA abertura num wifi de
             // academia (portal cativo/proxy respondendo 401/403) matava a

@@ -20,6 +20,13 @@ async function fetchT(url, opts, ms) {
 }
 const SB = {
   url: null, key: null, token: null, refreshToken: null, user: null,
+  // Gancho pra quem persiste a sessão (store.js): toda vez que o
+  // refresh TROCA os tokens, o novo par precisa ir pro localStorage
+  // NA HORA. Sem isso, o token girado morre com a página e a próxima
+  // abertura tenta reusar o refresh antigo — o servidor recusa
+  // (refresh_token_already_used) e a sessão morre (05/12/2026: foi
+  // assim que o envio de recado quebrou com "JWT expired").
+  onSessionRefreshed: null,
 
   configure(url, key) {
     this.url = (url || '').replace(/\/+$/, '');
@@ -112,7 +119,15 @@ const SB = {
     } catch (e) { return 'error'; }
     let data = null;
     try { data = await r.json(); } catch (e) { data = null; } // HTML de portal cativo não é JSON
-    if (r.ok && data && data.access_token) { this._setSession(data); return 'ok'; }
+    if (r.ok && data && data.access_token) {
+      this._setSession(data);
+      // O refresh GIROU os tokens: persiste o novo par agora, senão a
+      // próxima abertura reusa o refresh antigo e a sessão morre.
+      if (typeof this.onSessionRefreshed === 'function') {
+        try { this.onSessionRefreshed(); } catch (e) {}
+      }
+      return 'ok';
+    }
     if ((r.status === 400 || r.status === 401 || r.status === 403) && this._authGrantError(data)) return 'invalid';
     return 'error';
   },
@@ -130,7 +145,14 @@ const SB = {
     const r = await fetchT(this.url + '/rest/v1/' + table + (query || ''), {
       method, headers, body: body ? JSON.stringify(body) : undefined,
     });
-    if (r.status === 401 && await this.refresh()) return this._rest(method, table, query, body);
+    if (r.status === 401) {
+      const st = await this.refreshWithStatus();
+      if (st === 'ok') return this._rest(method, table, query, body);
+      // Sessão morta de verdade (refresh recusado): nunca mostre o erro
+      // cru do servidor ("JWT expired") — diga o que fazer.
+      if (st === 'invalid') throw new Error('Sua sessão expirou. Saia e entre de novo pra voltar a enviar. 💌');
+      // 'error' = rede/servidor instável: cai no erro original abaixo.
+    }
     const text = await r.text();
     const data = text ? JSON.parse(text) : null;
     if (!r.ok) throw new Error((data && (data.message || data.msg)) || ('HTTP ' + r.status));

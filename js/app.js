@@ -285,6 +285,12 @@ async function enterApp() {
   if (S.draft && S.draft.logDate !== S.todayDate) { /* mantem rascunho de outro dia */ }
   renderHoje(); renderHistorico(); renderPlano(); renderConta(); renderCalendario(); renderRecados(); renderDesafios(); renderAlbum();
   showScreen('hoje');
+  // Sessão morta (refresh recusado no boot): o app abriu com o cache,
+  // mas nada que escreve vai passar — avisa UMA vez, na entrada.
+  if (Store.sessionDead) {
+    Store.sessionDead = false;
+    toast('Sua sessão expirou — entra de novo na aba Conta pra voltar a enviar recados. 💌');
+  }
   // Se as notificacoes ja foram permitidas, garante a inscricao push atualizada
   if (Store.pushSupported() && Store.pushPermission() === 'granted') Store.ensurePushSubscription();
 }
@@ -3239,6 +3245,17 @@ document.addEventListener('DOMContentLoaded', boot);
 
 /* botoes do timer de descanso flutuante */
 document.addEventListener('click', e => {
+  if (e.target && e.target.id === 'rest-minus' && restTimer) {
+    // −30s: FUNÇÃO NOVA (decisão do Antonio, 2026-12-03 — app e
+    // web juntos, pra manter o pareamento). Tira do fim com
+    // PISO 0 (o que resta nunca fica negativo; zerou, o próximo
+    // tique encerra com bip/vibração/toast) e o total acompanha
+    // — a mesma matemática do restAdjustMath do app.
+    restTimer.endAt -= 30000;
+    if (restTimer.endAt < Date.now()) restTimer.endAt = Date.now();
+    restTimer.total = Math.max(restTimer.total - 30, restLeft(), 1);
+    persistRest(); paintRest();
+  }
   if (e.target && e.target.id === 'rest-plus' && restTimer) {
     restTimer.endAt += 30000; restTimer.total += 30; persistRest(); paintRest();
   }
