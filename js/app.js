@@ -377,19 +377,6 @@ function navyModeOf(kind) {
 function navyDayFor(dateISO) {
   const st = navyCourseState();
   if (!st || !dateISO || typeof NavyCore === 'undefined') return null;
-  // Adaptador CURSO-01: buildCyclePlan(ciclo) -> dias com date/kind/gymPlan.
-  try {
-    if (typeof NavyCore !== 'undefined' && NavyCore.buildCyclePlan) {
-      const plan = NavyCore.buildCyclePlan(st.cycle);
-      const list = Array.isArray(plan) ? plan : (plan && plan.days);
-      const hit = list && list.find(x => x && (x.date === dateISO || x.planned_on === dateISO));
-      if (hit && hit.kind) {
-        return { week: hit.week || 1, kind: hit.kind, mode: navyModeOf(hit.kind),
-                 gymPlan: hit.gymPlan != null ? hit.gymPlan : null, done: navyDoneOn(st, dateISO) };
-      }
-      if (list && list.length) return null; // fora do ciclo montado
-    }
-  } catch (e) { /* cai pra derivação local */ }
   const startISO = String(st.cycle.created_at || '').slice(0, 10);
   if (!startISO) return null;
   const days = Math.round((new Date(dateISO + 'T12:00:00') - new Date(startISO + 'T12:00:00')) / 864e5);

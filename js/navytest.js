@@ -299,10 +299,10 @@ function ntNormalizeCyclePlan(plan) {
             : (d.replaced != null ? !!d.replaced : gymPlan == null),
           exercises: (d.exercises || []).map(e => ({
             name: e.name || e.title || 'Exercício',
-            sets: e.sets != null ? e.sets : (e.rounds != null ? e.rounds : '—'),
-            target: e.target != null ? e.target
+            sets: Array.isArray(e.sets) ? e.sets.length : (e.sets != null ? e.sets : (e.rounds != null ? e.rounds : '—')),
+            target: e.targetLabel != null ? e.targetLabel : (e.target != null ? e.target
               : (e.reps != null ? e.reps + ' reps'
-                : (e.sec != null ? e.sec + 's' : (e.targetText || ''))),
+                : (e.sec != null ? e.sec + 's' : (e.targetText || '')))),
             restSec: e.restSec != null ? e.restSec : (e.rest != null ? e.rest : null),
             videoKey: e.videoKey || e.video || e.url || null,
           })),
@@ -314,12 +314,10 @@ function ntNormalizeCyclePlan(plan) {
 function ntCyclePlan() {
   if (typeof NavyCore.buildCyclePlan === 'function') {
     const base = ntBaseTest();
-    const entrada = {
-      base: base ? ntAsPrt(base) : null,
-      cycle: NT.cycle, cycleStartISO: todayISO(ntCycleMonday()),
-      gymDayLabels: ntGymLabels(), todayISO: todayISO(),
-    };
-    try { return ntNormalizeCyclePlan(NavyCore.buildCyclePlan(entrada)); }
+    try {
+      return ntNormalizeCyclePlan(NavyCore.buildCyclePlan(
+        base ? ntAsPrt(base) : null, todayISO(ntCycleMonday()), ntGymLabels()));
+    }
     catch (e) { /* forma inesperada: cai pro adaptador local */ }
   }
   return ntCyclePlanFallback();
@@ -802,13 +800,6 @@ function ntLocalDayExercises(kind, p) {
   })];
 }
 function ntDayExercises(kind, p, week) {
-  if (typeof NavyCore.buildCyclePlan === 'function') {
-    let plan = null;
-    try { plan = NavyCore.buildCyclePlan(kind, p, week); } catch (e) {}
-    if (!plan) { try { plan = NavyCore.buildCyclePlan({ kind, week, prescription: p, presc: p }); } catch (e) {} }
-    const exs = ntNormalizeCyclePlan(plan);
-    if (exs) return exs;
-  }
   return ntLocalDayExercises(kind, p);
 }
 function ntKindLabel(kind) {
