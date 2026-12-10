@@ -435,6 +435,7 @@ video.note-media{max-height:340px;}
 /* aviso de prefill do editor: prefillNote do iOS (14px, AMBER #F0A832) */
 .prefill-note{font-size:14px;color:#f0a832;margin:8px 0;}
 .setnum small{display:block;font-size:9.5px;font-weight:700;line-height:1.15;}
+.setnum small[hidden]{display:none;} /* AQ/DROP só com 🔥/D selecionado (display:block acima vencia o hidden) */
 .set-aq{color:#ff9f43;} /* laranja do AQ no iOS (WARM_ORANGE) */
 .set-drop{color:var(--accent-d);}
 .set-flag{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--muted);font-size:13px;font-weight:700;padding:0;cursor:pointer;}
