@@ -1577,7 +1577,7 @@ function openExercise(i) {
   if (!st.technique && ex.technique) { st.technique = ex.technique; }
 
   const rowsHtml = `
-    <div class="set-tools"><button type="button" class="btn small" id="m-markall">✓✓ Marcar todas as séries</button></div>
+    <div class="set-tools"><button type="button" class="btn small" id="m-markall">✓✓ Marcar todas as séries</button><button type="button" class="btn small set-count" id="m-set-minus" title="Remover série" aria-label="Remover série"${st.setRows.length <= 1 ? ' disabled' : ''}>− série</button><button type="button" class="btn small set-count" id="m-set-plus" title="Adicionar série" aria-label="Adicionar série">+ série</button></div>
     <div class="set-hint">🔥 = aquecimento · D = drop</div>
     <div class="settable" id="m-setrows">
       <div class="setrow sethead${partner ? ' cols5' : ''}"><span>#</span><span>Peso (lbs)</span>${partner ? '<span>Peso 2 (lbs)</span>' : ''}<span>Reps</span><span></span><span></span><span></span></div>
@@ -1793,6 +1793,23 @@ function openExercise(i) {
     st.doneSets = st.setRows.map(x => !!x.done);
     S.draft.entries[i] = st; saveDraft(); // volume/recorde leem do rascunho salvo
   });
+  // + série / − série (restaurados a pedido do dono): adiciona/remove a
+  // última linha respeitando o mínimo de 1, sem perder o que foi digitado.
+  const stepSets = d => {
+    readFields();
+    const n = Math.max(1, st.setRows.length + d);
+    if (n === st.setRows.length) return;
+    if (d > 0) {
+      const last = st.setRows[st.setRows.length - 1] || {};
+      st.setRows.push({ w: last.w || '', w2: last.w2 || '', r: st.reps || ex.reps || '', done: false, warm: false, drop: false });
+    } else st.setRows.length = n;
+    st.sets = String(n);
+    st.doneSets = st.setRows.map(x => !!x.done);
+    syncWeightFromRows(st);
+    S.draft.entries[i] = st; saveDraft(); openExercise(i);
+  };
+  $('#m-set-plus').addEventListener('click', () => stepSets(1));
+  $('#m-set-minus').addEventListener('click', () => stepSets(-1));
   $$('#m-setrows .set-done').forEach(b => b.addEventListener('click', () => {
     const k = +b.dataset.k, rw = st.setRows[k];
     if (!rw) return;

@@ -417,7 +417,9 @@ video.note-media{max-height:340px;}
 .beat-row{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:14px;color:var(--muted);cursor:pointer;}
 .beat-row input{width:18px;height:18px;accent-color:#1b7cbb;}
 /* tabela de séries por linha (peso/reps por série) */
-.set-tools{display:flex;gap:8px;margin:8px 0 0;}
+.set-tools{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;}
+.set-tools .set-count{font-weight:800;}
+.set-tools .set-count:disabled{opacity:.4;}
 .settable{display:flex;flex-direction:column;gap:8px;margin:8px 0 12px;}
 .setrow{display:grid;grid-template-columns:30px 1fr 1fr 34px 34px 44px;gap:6px;align-items:center;}
 .setrow.cols5{grid-template-columns:26px 1fr 1fr 1fr 32px 32px 40px;gap:5px;}
