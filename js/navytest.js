@@ -86,7 +86,7 @@ function renderNavyDash() {
   const el = $('#navy-content');
   const head = '<img class="nt-header" src="img/navy-header.jpg" alt="Navy Test — Casal Navy">';
   if (!NT.cycle) {
-    el.innerHTML = head + '<div class="nt-body"><div class="nt-card"><h3>Começar</div></h3>' +
+    el.innerHTML = head + '<div class="nt-body"><div class="nt-card"><h3>Começar</h3>' +
       '<p class="nt-muted">A aba Navy Test monta um ciclo de 5 semanas pro PRT dela: diagnóstico, treino por % do máximo e simulados — flexão, prancha de antebraço e corrida de 1,5 milha (feminino 30–34, meta de 60 pontos em cada prova).</p>' +
       '<label class="nt-muted">Data da prova (se já tiver)</label>' +
       '<input type="date" id="nt-test-date" class="nt-input">' +
