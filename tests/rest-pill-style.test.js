@@ -43,3 +43,17 @@ const appJs = fs.readFileSync(__dirname + '/../js/app.js', 'utf8');
 assert.doesNotMatch(appJs, /initRestDrag|clampRestPos/);
 assert.match(appJs, /function setRestBarVisible/);
 console.log('rest-bar v104 ok');
+
+// v111 (frente A): barra minimizada igual à do Expo + fluido por
+// viewport (dimensões vêm da tela — Fold fechado primeiro).
+const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+assert.match(html, /id="rest-min"/);
+assert.match(html, /id="rest-toggle-mini"/);
+assert.match(appJs, /restTimer\.min = !restTimer\.min/);
+assert.match(appJs, /classList\.toggle\('rest-mini'/);
+assert.match(css, /\.restbar\.mini \.rest-wide\{display:none;\}/);
+assert.match(css, /body\.rest-on\.rest-mini \.screen\{padding-bottom:calc\(var\(--tabbar-h\) \+ var\(--restbar-mini-h\) \+ 24px\);}/);
+assert.match(css, /#rest-time,\.rest-num\{font-size:clamp\(34px,12vw,44px\)/);
+assert.match(css, /min-width:min\(118px,34vw\)/);
+assert.match(css, /\.setrow\{display:grid;grid-template-columns:30px minmax\(0,1fr\)/);
+console.log('rest-bar mini + fluido v111 ok');

@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v110'; // exibida na tela Conta
+const APP_VERSION = 'v111'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -1914,7 +1914,7 @@ function restLeft() {
 }
 function persistRest() {
   try {
-    if (restTimer) localStorage.setItem(REST_KEY, JSON.stringify({ endAt: restTimer.endAt, total: restTimer.total, label: restTimer.label, paused: !!restTimer.paused, leftMs: restTimer.paused ? restTimer.leftMs : null }));
+    if (restTimer) localStorage.setItem(REST_KEY, JSON.stringify({ endAt: restTimer.endAt, total: restTimer.total, label: restTimer.label, paused: !!restTimer.paused, leftMs: restTimer.paused ? restTimer.leftMs : null, min: !!restTimer.min }));
     else localStorage.removeItem(REST_KEY);
   } catch (e) {}
 }
@@ -1922,12 +1922,16 @@ function persistRest() {
 function setRestBarVisible(on) {
   const bar = $('#restbar'); if (bar) bar.classList.toggle('hidden', !on);
   document.body.classList.toggle('rest-on', !!on);
+  // minimizada = barra fina (igual ao Expo): respiro menor no conteúdo
+  const mini = !!(on && restTimer && restTimer.min);
+  if (bar) bar.classList.toggle('mini', mini);
+  document.body.classList.toggle('rest-mini', mini);
 }
 function startRestTimer(secs, label) {
   secs = Math.max(5, parseInt(secs, 10) || 180);
   stopRestTimer();
   const bar = $('#restbar'); if (!bar) return;
-  restTimer = { endAt: Date.now() + secs * 1000, total: secs, label: label || 'Descanso', int: null, paused: false, leftMs: null };
+  restTimer = { endAt: Date.now() + secs * 1000, total: secs, label: label || 'Descanso', int: null, paused: false, leftMs: null, min: false };
   persistRest();
   setRestBarVisible(true);
   paintRest();
@@ -1958,6 +1962,9 @@ function paintRest() {
   const t = $('#rest-time'); if (t) t.textContent = fmtT(left);
   const lb = $('#rest-label'); if (lb) lb.textContent = (isiPhone() && lockOn ? '🔒 ' : '') + r.label;
   const tg = $('#rest-toggle'); if (tg) tg.textContent = r.paused ? '▶ Continuar' : '⏸ Pausar';
+  const mt = $('#rest-mini-time'); if (mt) mt.textContent = fmtT(left);
+  const tm = $('#rest-toggle-mini'); if (tm) { tm.textContent = r.paused ? '▶' : '⏸'; tm.title = r.paused ? 'Continuar descanso' : 'Pausar descanso'; }
+  const mb = $('#rest-min'); if (mb) { mb.textContent = r.min ? '⌃' : '⌄'; mb.title = r.min ? 'Expandir descanso' : 'Minimizar descanso'; }
   const bar = $('#restbar'); if (bar) bar.classList.toggle('paused', !!r.paused);
   const fg = $('#rest-fg'); if (fg) fg.style.width = (100 * left / r.total) + '%';
   if (pipOn) drawPip(false);
@@ -2000,7 +2007,7 @@ function resumeRestTimer() {
     const s = JSON.parse(raw);
     if (s.paused) { // descanso pausado quando o app fechou: volta pausado, sem contar
       const bar = $('#restbar'); if (!bar) return;
-      restTimer = { endAt: Date.now() + (s.leftMs || 0), total: s.total || Math.ceil((s.leftMs || 0) / 1000) || 1, label: s.label || 'Descanso', int: null, paused: true, leftMs: s.leftMs || 0 };
+      restTimer = { endAt: Date.now() + (s.leftMs || 0), total: s.total || Math.ceil((s.leftMs || 0) / 1000) || 1, label: s.label || 'Descanso', int: null, paused: true, leftMs: s.leftMs || 0, min: !!s.min };
       setRestBarVisible(true);
       paintRest();
       return;
@@ -2017,7 +2024,7 @@ function resumeRestTimer() {
       return;
     }
     const bar = $('#restbar'); if (!bar) return;
-    restTimer = { endAt: s.endAt, total: s.total || left, label: s.label || 'Descanso', int: null, paused: false, leftMs: null };
+    restTimer = { endAt: s.endAt, total: s.total || left, label: s.label || 'Descanso', int: null, paused: false, leftMs: null, min: !!s.min };
     setRestBarVisible(true);
     paintRest();
     restTimer.int = setInterval(restTick, 250);
@@ -5689,6 +5696,11 @@ document.addEventListener('click', e => {
     restTimer.total += 10; persistRest(); paintRest();
   }
   if (e.target && e.target.id === 'rest-toggle') toggleRestTimer();
+  if (e.target && e.target.id === 'rest-toggle-mini') toggleRestTimer();
+  if (e.target && e.target.id === 'rest-min' && restTimer) {
+    restTimer.min = !restTimer.min;
+    persistRest(); setRestBarVisible(true); paintRest();
+  }
   if (e.target && e.target.id === 'rest-float') {
     if (isiPhone()) iphoneNativeTimer();
     else floatTimer();
