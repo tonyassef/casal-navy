@@ -534,6 +534,32 @@ function lastEntryFor(ex, dayLbl) {
   }
   return null;
 }
+// repsFieldInitial do iOS (finish.ts): na abertura, a reps da linha só
+// nasce do valor salvo quando ele é número puro plausível (1–100);
+// faixa do plano ("8-12") NÃO preenche o campo — fica vazio pra digitar.
+function repsFieldInitialWeb(savedR) {
+  const t = String(savedR == null ? '' : savedR).trim();
+  if (t !== '' && /^\d+$/.test(t)) {
+    const n = parseInt(t, 10);
+    return n >= 1 && n <= 100 ? String(n) : '';
+  }
+  return '';
+}
+// legacyToRows do iOS (finish.ts): treino antigo sem setRows, só com o
+// peso geral ("80/85" ou "80+85") — cada carga vira uma linha, reps vazia.
+function legacyToRowsWeb(weight, partnerWeight) {
+  const parse = s => String(s || '').split(/[+/]/)
+    .map(p => parseFloat(p.trim().replace(',', '.')))
+    .filter(n => !isNaN(n) && n > 0);
+  const a = parse(weight), b = parse(partnerWeight);
+  const n = Math.max(a.length, b.length);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    out.push({ w: a[i] != null ? String(a[i]) : '', w2: b[i] != null ? String(b[i]) : '',
+      r: '', done: false, warm: false, drop: false });
+  }
+  return out;
+}
 // peso "geral" = resumo das séries — mantém compat com telas antigas, CSV e volume.
 // Se todas as séries têm o mesmo peso, mostra um valor só ("80", não "80/80/80").
 function syncWeightFromRows(st) {
@@ -641,6 +667,7 @@ function openExercise(i) {
       st.weight = last.weight; st.partnerWeight = last.partnerWeight; st.partnerReps = last.partnerReps;
       st.notes = last.notes || '';
       if (last.setRows && last.setRows.length) st._prefillRows = last.setRows;
+      else if (last.weight || last.partnerWeight) st._legacyLast = { weight: last.weight, partnerWeight: last.partnerWeight };
       prefilled = true;
     }
   }
@@ -654,27 +681,32 @@ function openExercise(i) {
   // Tabela por série: peso e reps individuais. Na primeira abertura, preenche com as
   // séries do último treino (se houver) ou com o peso/reps do plano.
   if (!st.setRows || !st.setRows.length) {
-    const src = st._prefillRows || [];
-    const defW = String(st.weight || '').split('/').map(s => s.trim());
-    const defW2 = String(st.partnerWeight || '').split('/').map(s => s.trim());
-    const defR = st.reps || ex.reps || '';
-    st.setRows = [];
-    for (let k = 0; k < nSets; k++) {
-      const pr = src[k] || {};
-      st.setRows.push({
-        w: pr.w || defW[k] || defW[0] || '',
-        w2: pr.w2 || defW2[k] || defW2[0] || '',
-        r: pr.r || defR,
-        done: !!(st.doneSets && st.doneSets[k]),
-        warm: pr.warm === true,
-        drop: pr.drop === true,
-      });
+    if (st._legacyLast) {
+      // treino antigo sem setRows: as cargas do peso geral viram as linhas
+      st.setRows = legacyToRowsWeb(st._legacyLast.weight, st._legacyLast.partnerWeight);
+      delete st._legacyLast;
+    } else {
+      const src = st._prefillRows || [];
+      const defW = String(st.weight || '').split('/').map(s => s.trim());
+      const defW2 = String(st.partnerWeight || '').split('/').map(s => s.trim());
+      st.setRows = [];
+      for (let k = 0; k < nSets; k++) {
+        const pr = src[k] || {};
+        st.setRows.push({
+          w: pr.w || defW[k] || defW[0] || '',
+          w2: pr.w2 || defW2[k] || defW2[0] || '',
+          r: repsFieldInitialWeb(pr.r),
+          done: !!(st.doneSets && st.doneSets[k]),
+          warm: pr.warm === true,
+          drop: pr.drop === true,
+        });
+      }
+      delete st._prefillRows;
     }
-    delete st._prefillRows;
   }
   while (st.setRows.length < nSets) {
     const f = st.setRows[0] || {};
-    st.setRows.push({ w: f.w || '', w2: f.w2 || '', r: st.reps || ex.reps || '', done: false, warm: false, drop: false });
+    st.setRows.push({ w: f.w || '', w2: f.w2 || '', r: '', done: false, warm: false, drop: false });
   }
   if (st.setRows.length > nSets) st.setRows.length = nSets;
   st.doneSets = st.setRows.map(rw => !!rw.done);
@@ -741,7 +773,7 @@ function openExercise(i) {
       <button type="button" class="${st.variant==='B'?'active':''}" data-v="B" aria-pressed="${st.variant==='B'}"><span class="ab-tag">Plano B</span><span class="ab-name">${esc(ex.nameB)}</span></button>
     </div>` : `<div class="plan-a-only"><span>Plano A</span><b>${esc(ex.nameA)}</b></div>`}
     ${loadHtml}
-    ${prefilled ? '<div class="sub" style="color:var(--gold)">↩ puxei o peso e as observações do seu último treino deste plano — ajusta se precisar 💪</div>' : ''}
+    ${prefilled ? '<div class="prefill-note">↩ puxei o peso e as observações do seu último treino deste plano — ajusta se precisar 💪</div>' : ''}
     <div class="rest-korpus">
       <div class="rest-caps">⏱ Descanso (segundos)</div>
       <div class="rest-row">

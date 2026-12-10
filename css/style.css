@@ -400,6 +400,8 @@ video.note-media{max-height:340px;}
 .set-done.on{background:var(--ok);border-color:var(--ok);color:#fff;}
 /* toggles 🔥/D por série + selos AQ/DROP (paridade com o editor iOS) */
 .set-hint{font-size:12.5px;color:var(--muted);margin:2px 0 4px;}
+/* aviso de prefill do editor: prefillNote do iOS (14px, AMBER #F0A832) */
+.prefill-note{font-size:14px;color:#f0a832;margin:8px 0;}
 .setnum small{display:block;font-size:9.5px;font-weight:700;line-height:1.15;}
 .set-aq{color:#ff9f43;} /* laranja do AQ no iOS (WARM_ORANGE) */
 .set-drop{color:var(--accent-d);}
