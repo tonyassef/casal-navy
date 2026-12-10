@@ -748,8 +748,8 @@ function openExercise(i) {
       <input id="m-rest" type="hidden" value="${esc(st.rest || ex.rest || 180)}">
     </div>
     <button class="btn rest-start" id="m-timer">⏱ Descanso</button>
-    <label class="lbl">Observações</label>
-    <textarea id="m-notes" rows="2" placeholder="ex: dor no ombro, máquina ocupada...">${esc(st.notes)}</textarea>
+    <label class="lbl" for="m-notes">Anotações</label>
+    <textarea id="m-notes" rows="2">${esc(st.notes)}</textarea>
     <button class="btn primary" id="m-save">Salvar exercício</button>
     <button class="btn" id="m-close">Voltar</button>`);
 
