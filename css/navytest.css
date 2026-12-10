@@ -59,21 +59,25 @@
 /* pílula KORPUS dos timers (COD-05): mesma anatomia da pílula de
    descanso (COD-03) — rótulo em cima, ação/número/ação, botão largo
    embaixo, trilho na borda — nas cores marinho/dourado da Navy */
-.nt-pill { background: linear-gradient(180deg, #10294f, #0d2450); border: 2px solid #c9a227;
+.nt-pill { background: linear-gradient(180deg,#1d4e7e,#0b2a4a 55%,#081f3d); border: 1.5px solid #c9a227;
   border-radius: 999px; padding: 16px 34px 20px; margin: 8px 0 12px; overflow: hidden;
-  color: #eef3f9; text-align: center; box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+  color: #f2b632; text-align: center;
+  box-shadow: 0 10px 28px rgba(4,22,37,.5),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -4px 8px rgba(0,0,0,.45); }
 .nt-pill-caps { font-size:13px; font-weight: 800; letter-spacing: .12em;
   text-transform: uppercase; color: #f2b632; white-space: nowrap; }
 .nt-pill-sub { display: inline-block; margin-top: 6px; padding: 3px 12px; border-radius: 999px;
   border: 1px solid #c9a227; background: rgba(4,22,37,.6); color: #ffdf6e;
   font-size:13px; font-weight: 600; }
 .nt-pill-row { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0 10px; }
-.nt-pill-num { font-size: 44px; font-weight: 800; line-height: 1; color: #fff;
+.nt-pill-num { font-size: 44px; font-weight: 800; line-height: 1; color: #f2b632;
+  text-shadow: 0 2px 6px rgba(0,0,0,.5);
   font-variant-numeric: tabular-nums; min-width: 118px; text-align: center; }
 .nt-pill-side { flex: 0 1 96px; min-height: 44px; padding: 8px 10px; border-radius: 999px;
-  border: 1px solid #1f5c9e; background: #0a1f44; color: #cfe2f7;
-  font-family: inherit; font-size: 13px; font-weight: 700; line-height: 1.25; cursor: pointer; }
-.nt-pill-side:active { background: #1f5c9e; }
+  border: 1px solid #061c33; color: #f2b632;
+  background: linear-gradient(180deg,#1d4e7e,#0b2a4a 55%,#081f3d);
+  box-shadow: 0 4px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -3px 6px rgba(0,0,0,.4);
+  font-family: inherit; font-size: 13px; font-weight: 800; line-height: 1.25; cursor: pointer; }
+.nt-pill-side:active { background: linear-gradient(180deg,#123a63,#081f3d); transform: translateY(1px); }
 .nt-pill-side:disabled { opacity: .45; cursor: default; }
 .nt-pill-side.gold { background: linear-gradient(135deg, #c9a227, #f2b632);
   border-color: #c9a227; color: #231600; }
@@ -81,9 +85,10 @@
 .nt-pill-tag { display: flex; align-items: center; justify-content: center; cursor: default; }
 .nt-pill-tag:empty { border-color: transparent; background: transparent; }
 .nt-pill-step { flex: none; padding: 10px 18px; font-size: 16px; }
-.nt-pill-wide { display: block; width: calc(100% - 16px); margin: 0 auto; border: 0; border-radius: 999px; padding: 13px;
-  font-family: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
-  background: linear-gradient(135deg, #c9a227, #f2b632); color: #231600; }
+.nt-pill-wide { display: block; width: calc(100% - 16px); margin: 0 auto; border: 1px solid #c9a227; border-radius: 999px; padding: 13px;
+  font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer;
+  background: linear-gradient(180deg,#f8d981,#e3b655 55%,#cc9a37); color: #231600;
+  box-shadow: 0 4px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.6),inset 0 -3px 6px rgba(0,0,0,.25); }
 .nt-pill-wide.ghost { background: transparent; border: 1px solid #1f5c9e; color: #cfe2f7; }
 .nt-pill-wide.locked { background: #213953; border: 1px solid #2c4865; color: #c1c9d3;
   box-shadow: none; cursor: pointer; }
@@ -179,22 +184,16 @@
   border: 1px solid #1f5c9e; background: #0a1f44; color: #cfe2f7;
   font-family: inherit; font-size: 17px; font-weight: 800; }
 .nt-setdone.on { background: #1f9d63; border-color: #1f9d63; color: #fff; }
-.nt-restkorpus { background: linear-gradient(180deg, #10294f, #0d2450);
-  border: 2px solid #c9a227; border-radius: 999px; padding: 14px 26px 8px;
+.nt-restkorpus { background: linear-gradient(180deg,#1d4e7e,#0b2a4a 55%,#081f3d);
+  border: 1.5px solid #c9a227; border-radius: 999px; padding: 14px 26px 8px;
+  box-shadow: 0 10px 28px rgba(4,22,37,.5),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -4px 8px rgba(0,0,0,.45);
   margin: 8px 0 0; text-align: center; }
 .nt-restkorpus .nt-pill-row { margin-bottom: 8px; }
 .nt-timerbox { margin: 8px 0; }
 .nt-timerbox:empty { margin: 0; }
 /* pílula de descanso flutuante do app na pele da Navy Test */
-.restbar.nt-rest { background: linear-gradient(180deg, #10294f, #0d2450);
-  border-color: #c9a227; color: #eef3f9; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
-.restbar.nt-rest .rest-caps { color: #f2b632; }
-.restbar.nt-rest .rest-label { color: #9db8d6; }
-.restbar.nt-rest #rest-time { color: #fff; }
-.restbar.nt-rest .rest-btn { border-color: #1f5c9e; background: #0a1f44; color: #cfe2f7; }
-.restbar.nt-rest .rest-btn:active { background: #1f5c9e; }
-.restbar.nt-rest .rest-wide { border: 0; color: #231600;
-  background: linear-gradient(135deg, #c9a227, #f2b632); }
+/* mesma pele marinho 3D/dourada da .restbar (style.css) — sem
+   override de cor aqui, só o que a Navy Test acrescenta */
 .restbar.nt-rest .rest-track { background: #213953; }
 .restbar.nt-rest #rest-fg { background: linear-gradient(90deg, #c9a227, #f2b632); }
 
