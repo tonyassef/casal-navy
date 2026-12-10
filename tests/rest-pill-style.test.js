@@ -29,3 +29,17 @@ assert.match(nt, /\.nt-pill-num \{[^}]*color: #f2b632/);
 assert.match(nt, /\.nt-pill-side \{[^}]*color: #f2b632/);
 assert.match(nt, /\.nt-restkorpus \{ background: linear-gradient\(180deg,#1d4e7e,#0b2a4a 55%,#081f3d\)/);
 console.log('rest-pill-style ok');
+
+// v104: barra RETANGULAR inferior (cápsula oval rejeitada pelo dono):
+// largura total, colada acima da navegação, sem raio 999, sem arrastar.
+const barBlock = css.slice(css.indexOf('.restbar{'), css.indexOf('}', css.indexOf('.restbar{')));
+assert.match(barBlock, /position:fixed/);
+assert.match(barBlock, /width:100%;max-width:560px/);
+assert.match(barBlock, /bottom:calc\(var\(--tabbar-h\) \+ env\(safe-area-inset-bottom\)\)/);
+assert.match(barBlock, /border-radius:18px 18px 0 0/);
+assert.doesNotMatch(barBlock, /border-radius:999px/);
+assert.match(css, /body\.rest-on \.screen\{padding-bottom:calc\(var\(--tabbar-h\) \+ var\(--restbar-h\) \+ 24px\);}/);
+const appJs = fs.readFileSync(__dirname + '/../js/app.js', 'utf8');
+assert.doesNotMatch(appJs, /initRestDrag|clampRestPos/);
+assert.match(appJs, /function setRestBarVisible/);
+console.log('rest-bar v104 ok');

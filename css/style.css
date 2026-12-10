@@ -11,7 +11,7 @@
   --partner:#c2437b; --partner-border:rgba(194,67,123,.38); --partner-bg:#fbe9f1;
   --muscle-fatigued:#e11d2a; --muscle-recovering:#f5a524; --muscle-ready:#22c55e;
   --progress-yellow:#eab308;
-  --radius:14px; --tabbar-h:64px;
+  --radius:14px; --tabbar-h:64px; --restbar-h:172px;
 }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
 /* COD-18 (GLOBAL-4): UM sistema de fontes nos dois apps — esta pilha
@@ -31,6 +31,8 @@ body::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
 #app{max-width:560px;margin:0 auto;min-height:100vh;position:relative;z-index:1;background:transparent;}
 
 .screen{padding-bottom:calc(var(--tabbar-h) + 24px);}
+/* barra de descanso ativa: respiro extra pro fim da tela não ficar atrás dela */
+body.rest-on .screen{padding-bottom:calc(var(--tabbar-h) + var(--restbar-h) + 24px);}
 .content{padding:14px 14px 0;}
 .hidden{display:none!important;}
 
@@ -293,26 +295,27 @@ canvas.chart{width:100%;height:220px;background:var(--surface);border:1px solid 
   font-size:14px;font-family:inherit;color:var(--text);background:var(--surface);resize:vertical;}
 .reply-form .btn{margin-top:6px;}
 
-/* timer de descanso: pílula flutuante arrastável — layout KORPUS
-   (rótulo em cima, −10/número grande/+10, botão largo embaixo).
-   Ordem do dono 10/12/2026: como a do KORPUS é vermelha, esta vai
-   nas cores do app da Eliza — azul-marinho escuro 3D, letrinhas
-   douradas em tudo, +10/−10 incluídos. Só visual. */
-.restbar{position:fixed;left:12px;bottom:calc(var(--tabbar-h) + 12px);z-index:60;
-  width:min(340px,calc(100vw - 24px));
+/* timer de descanso: BARRA RETANGULAR inferior igual à do KORPUS
+   (ordem do dono 10/12/2026, v104 — a cápsula oval flutuante no
+   meio da tela foi rejeitada): largura total, colada acima da
+   barra de navegação de ícones, mesmas informações e cores
+   (marinho escuro 3D, letrinhas douradas, +10/−10 incluídos).
+   Sem arrastar: o lugar dela é embaixo. */
+.restbar{position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom));z-index:60;
+  width:100%;max-width:560px;
   background:linear-gradient(180deg,#1d4e7e,#0b2a4a 55%,#081f3d);
-  border:1.5px solid #c9a227;border-radius:999px;
-  box-shadow:0 10px 28px rgba(4,22,37,.5),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -4px 8px rgba(0,0,0,.45);
+  border-top:1.5px solid #c9a227;border-radius:18px 18px 0 0;
+  box-shadow:0 -10px 28px rgba(4,22,37,.5),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -4px 8px rgba(0,0,0,.45);
   overflow:hidden;color:#f2b632;
-  user-select:none;-webkit-user-select:none;touch-action:none;}
-.rest-pill{padding:14px 30px 16px;cursor:grab;}
-.rest-pill:active{cursor:grabbing;}
+  user-select:none;-webkit-user-select:none;}
+.rest-pill{padding:10px 16px 12px;}
 .rest-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
 .rest-caps{flex:1;text-align:center;font-size:11px;font-weight:800;letter-spacing:.12em;
   text-transform:uppercase;color:#f2b632;white-space:nowrap;}
 .rest-label{text-align:center;font-size:12px;color:#ffdf6e;margin-top:2px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.rest-row{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 10px;}
+.rest-row{display:flex;align-items:center;justify-content:center;gap:14px;margin:4px 0 8px;}
 #rest-time,.rest-num{font-size:44px;font-weight:800;font-variant-numeric:tabular-nums;
   color:#f2b632;line-height:1;min-width:118px;text-align:center;
   text-shadow:0 2px 6px rgba(0,0,0,.5);}

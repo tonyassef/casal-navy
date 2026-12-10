@@ -210,7 +210,7 @@ async function boot() {
     });
   }
   const logged = await Store.boot().catch(() => false);
-  initRestDrag();
+  initRestBar();
   resumeRestTimer(); // timer que estava rodando quando o app fechou/minimizou
   document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeRestTimer(); });
   if (logged) { await enterApp(); }
@@ -1857,14 +1857,18 @@ function persistRest() {
     else localStorage.removeItem(REST_KEY);
   } catch (e) {}
 }
+// barra de descanso visível = respiro extra no fim da tela (v104)
+function setRestBarVisible(on) {
+  const bar = $('#restbar'); if (bar) bar.classList.toggle('hidden', !on);
+  document.body.classList.toggle('rest-on', !!on);
+}
 function startRestTimer(secs, label) {
   secs = Math.max(5, parseInt(secs, 10) || 180);
   stopRestTimer();
   const bar = $('#restbar'); if (!bar) return;
   restTimer = { endAt: Date.now() + secs * 1000, total: secs, label: label || 'Descanso', int: null, paused: false, leftMs: null };
   persistRest();
-  bar.classList.remove('hidden');
-  clampRestPos();
+  setRestBarVisible(true);
   paintRest();
   restTimer.int = setInterval(restTick, 250);
   if (!isiPhone()) pipWarmup(); // iPhone usa a tela de bloqueio, não o PiP
@@ -1902,7 +1906,7 @@ function stopRestTimer(keepPip) {
   if (restTimer && restTimer.int) clearInterval(restTimer.int);
   restTimer = null;
   persistRest();
-  const bar = $('#restbar'); if (bar) bar.classList.add('hidden');
+  setRestBarVisible(false);
   if (!keepPip) unfloatTimer();
   if (!lockEnding) lockTimerStop(); // parada manual: limpa a tela de bloqueio
 }
@@ -1936,8 +1940,7 @@ function resumeRestTimer() {
     if (s.paused) { // descanso pausado quando o app fechou: volta pausado, sem contar
       const bar = $('#restbar'); if (!bar) return;
       restTimer = { endAt: Date.now() + (s.leftMs || 0), total: s.total || Math.ceil((s.leftMs || 0) / 1000) || 1, label: s.label || 'Descanso', int: null, paused: true, leftMs: s.leftMs || 0 };
-      bar.classList.remove('hidden');
-      clampRestPos();
+      setRestBarVisible(true);
       paintRest();
       return;
     }
@@ -1954,8 +1957,7 @@ function resumeRestTimer() {
     }
     const bar = $('#restbar'); if (!bar) return;
     restTimer = { endAt: s.endAt, total: s.total || left, label: s.label || 'Descanso', int: null, paused: false, leftMs: null };
-    bar.classList.remove('hidden');
-    clampRestPos();
+    setRestBarVisible(true);
     paintRest();
     restTimer.int = setInterval(restTick, 250);
   } catch (e) {}
@@ -2202,49 +2204,12 @@ function iphoneNativeTimer() {
   } catch (e) { toast('Crie o atalho DescansoCasalNavy no app Atalhos 📲'); }
 }
 
-// a pílula KORPUS é maior que a antiga: posição salva nunca nasce fora da tela
-function clampRestPos() {
-  const bar = $('#restbar'); if (!bar || !bar.style.left) return;
-  const r = bar.getBoundingClientRect(); if (!r.width) return;
-  bar.style.left = Math.min(Math.max(4, r.left), Math.max(4, window.innerWidth - r.width - 4)) + 'px';
-  bar.style.top = Math.min(Math.max(4, r.top), Math.max(4, window.innerHeight - r.height - 4)) + 'px';
-}
-/* pílula arrastável: dá pra mover o timer pra qualquer canto da tela */
-function initRestDrag() {
-  const bar = $('#restbar'), pill = $('#rest-pill');
-  if (!bar || !pill || bar.dataset.dragInit) return;
-  bar.dataset.dragInit = '1';
+/* barra de descanso fixa embaixo (v104): sem arrastar e sem posição
+   salva — o lugar dela é acima da navegação, igual ao KORPUS. */
+function initRestBar() {
+  try { localStorage.removeItem('cn_rest_pos'); } catch (e) {}
   // no iPhone o botão vira o timer nativo (via Atalhos)
   if (isiPhone()) { const fb = $('#rest-float'); if (fb) { fb.textContent = '⏱'; fb.title = 'Timer nativo do iPhone'; } }
-  try {
-    const p = JSON.parse(localStorage.getItem('cn_rest_pos') || 'null');
-    if (p && p.x) { bar.style.left = p.x; bar.style.top = p.y; bar.style.right = 'auto'; bar.style.bottom = 'auto'; }
-  } catch (e) {}
-  pill.addEventListener('pointerdown', e => {
-    if (e.target.closest('button')) return;
-    e.preventDefault();
-    const r = bar.getBoundingClientRect();
-    const sx = e.clientX, sy = e.clientY, bx = r.left, by = r.top;
-    let moved = false;
-    try { pill.setPointerCapture(e.pointerId); } catch (err) {}
-    const mv = ev => {
-      const dx = ev.clientX - sx, dy = ev.clientY - sy;
-      if (Math.abs(dx) + Math.abs(dy) > 8) moved = true;
-      if (!moved) return;
-      bar.style.left = Math.min(Math.max(4, bx + dx), window.innerWidth - r.width - 4) + 'px';
-      bar.style.top = Math.min(Math.max(4, by + dy), window.innerHeight - r.height - 4) + 'px';
-      bar.style.right = 'auto'; bar.style.bottom = 'auto';
-    };
-    const up = () => {
-      pill.removeEventListener('pointermove', mv);
-      pill.removeEventListener('pointerup', up);
-      pill.removeEventListener('pointercancel', up);
-      if (moved) { try { localStorage.setItem('cn_rest_pos', JSON.stringify({ x: bar.style.left, y: bar.style.top })); } catch (err) {} }
-    };
-    pill.addEventListener('pointermove', mv);
-    pill.addEventListener('pointerup', up);
-    pill.addEventListener('pointercancel', up);
-  });
 }
 function fmtT(s){ return pad(Math.floor(s/60)) + ':' + pad(s%60); }
 function beep(){
