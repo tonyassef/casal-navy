@@ -56,6 +56,7 @@ ctx.window = ctx; ctx.globalThis = ctx; ctx.self = ctx;
 vm.createContext(ctx);
 for (const f of ['js/plans.js', 'js/history_seed.js', 'js/captcha.js', 'js/sb.js',
                  'js/store.js', 'js/fechamento-core.js', 'js/recados-core.js',
+                 'js/mural-core.js', 'js/coach-core.js',
                  'js/navy-core.js', 'js/app.js']) {
   vm.runInContext(fs.readFileSync(R + f, 'utf8'), ctx, { filename: f });
 }
@@ -67,7 +68,7 @@ const winMsg = RC.encodeWin({ key: 'gym-2026-12-10', d: '2026-12-10', title: 'Tr
   label: 'Plano C', vol: 12340, dur: 52, ex: 6 });
 run(`Store.user = { id: 'tony', name: 'Tony Assef' }; Store.mode = 'local';
      S.plan = { name: 'Rotação A–F', days: PLAN_6DAY }; S.meta = {}; S.logs = [];
-     S.draft = null; S.todayDate = todayISO(); S.screen = 'hoje'; S.recMode = 'recados';
+     S.draft = null; S.todayDate = todayISO(); S.screen = 'hoje'; S.recMode = 'chat'; S.mural = []; S.muralState = 'ok';
      S.checkins = []; S.summaries = []; S.reactions = [
        { id: 'r1', note_id: 'n1', user_id: 'eliza', user_name: 'Elizama', emoji: '❤️' }];
      S.notes = [
@@ -96,8 +97,11 @@ assert.doesNotMatch(html, /src="eliza\/foto1\.jpg"/, 'foto cheia nunca embutida'
 assert.match(html, /chat-react[^>]*>❤️</, 'reação só o emoji no canto do balão');
 assert.match(html, /data-idea=/, 'frases prontas com data-idea (defeito 1)');
 assert.match(html, /composer-plus/, 'botão + do compositor');
-assert.match(html, /Guardados/, 'sub-aba Guardados');
-assert.doesNotMatch(html, /Mural/, 'Mural antigo virou Guardados');
+assert.match(html, /data-rm="chat"[^>]*>💌 Chat</, 'pílula Chat');
+assert.match(html, /data-rm="mural"[^>]*>📌 Mural</, 'pílula Mural');
+assert.match(html, /data-rm="coach"[^>]*>⚓ Coach</, 'pílula Coach');
+assert.doesNotMatch(html, /data-rm="guardados"/, 'Guardados não é pílula');
+assert.match(html, /Silenciar/, 'toggle de silenciar no Chat');
 
 // abrir a conversa de verdade: marca lido o visível, lacrado continua não-lido
 run(`S.screen = 'recados'; _recadosOpened = true; renderRecados({ scrollBottom: true })`);
@@ -121,7 +125,7 @@ assert.match(html, /saved-grid/, 'grade de fotos nos Guardados');
 assert.match(html, /data-thumb="eliza\/foto1\.thumb\.jpg"/, 'grade só com miniatura');
 
 // incentivo rápido quando ela está treinando
-run(`S.recMode = 'recados';
+run(`S.recMode = 'chat';
      S.checkins = [{ user_id: 'eliza', user_name: 'Elizama', type: 'in',
        created_at: new Date().toISOString() }];
      renderRecados()`);
@@ -131,8 +135,57 @@ assert.match(html, /💪 Força, amor!/, 'incentivo de um toque');
 assert.match(html, /❤️ Orgulho de você/);
 assert.match(html, /🔥 Arrasa!/);
 
+// mural: post-its, arquivo, guardados no fim, rodapé novo post-it
+run(`S.recMode = 'mural'; S.muralState = 'ok';
+     S.mural = Array.from({ length: 14 }, (_, i) => ({
+       id: 'mp' + i, author_id: i % 2 ? 'eliza' : 'tony',
+       author_name: i % 2 ? 'Elizama Aguilar' : 'Tony Assef',
+       text: 'post-it numero ' + i, media_path: '', kind: 'postit',
+       reactions: i === 0 ? { eliza: '❤️' } : {},
+       created_at: new Date(Date.now() - i * 864e5).toISOString(),
+     }));
+     renderRecados()`);
+html = els['#recados-content'].innerHTML;
+assert.match(html, /post-it numero 0/, 'post-it mais novo visível');
+assert.match(html, /Arquivo \(2 post-its/, 'mais antigos vão pro Arquivo recolhido');
+assert.match(html, /\+ Novo post-it/, 'rodapé do Mural');
+assert.match(html, /id="goto-guardados"/, 'Guardados é link no fim do Mural');
+assert.match(html, /data-mural-react="mp0"/, 'reação só emoji no post-it');
+assert.ok(html.indexOf('goto-guardados') > html.indexOf('post-it numero 0'), 'link depois dos post-its');
+
+// mural aguardando ativação: erro honesto, sem fingir
+run(`S.muralState = 'unavailable'; S.mural = []; renderRecados()`);
+html = els['#recados-content'].innerHTML;
+assert.match(html, /Mural aguardando ativação/);
+assert.doesNotMatch(html, /post-it numero/);
+
+// coach: Coach Navy, campo + microfone (sem voz neste stub: aviso honesto)
+run(`S.recMode = 'coach'; renderRecados()`);
+html = els['#recados-content'].innerHTML;
+assert.match(html, /Coach Navy/);
+assert.doesNotMatch(html, /Coach Jarvis|coach-chat|paywall/i);
+assert.match(html, /id="coach-in"/, 'campo de pergunta no rodapé');
+assert.match(html, /id="coach-mic" disabled/, 'microfone desabilitado sem Web Speech');
+assert.match(html, /Voz não disponível neste navegador/, 'aviso honesto de voz');
+
+// linha discreta de conquista no Chat (cartão mora no Mural)
+const winLineMsg = RC.encodeWinLine({ key: 'gym-x', title: 'Treino concluído', label: 'Plano C' });
+run(`S.notes = [{ id: 'nw', from_user_id: 'eliza', from_name: 'Elizama Aguilar', to_name: 'Antonio',
+       message: ${JSON.stringify(winLineMsg)}, created_at: new Date().toISOString() }];
+     S.recMode = 'chat'; renderRecados()`);
+html = els['#recados-content'].innerHTML;
+assert.match(html, /chat-winline/, 'linha discreta, não balão');
+assert.match(html, /foi pro Mural/);
+
+// silenciado: sem banner no Hoje
+run(`S.meta.recados.muted = true; S.checkins = [];`);
+assert.equal(run(`noteBanner()`), '', 'silenciado não mostra banner');
+run(`S.meta.recados.muted = false;`);
+
 // banner do Hoje não revela lacrado
-run(`S.checkins = [];`);
+run(`S.checkins = [];
+     S.notes = [{ id: 'n3', from_user_id: 'eliza', from_name: 'Elizama Aguilar', to_name: 'Antonio',
+       message: ${JSON.stringify(sealedMsg)}, created_at: new Date().toISOString() }];`);
 const banner = run(`noteBanner()`);
 assert.match(banner, /Recado lacrado/, 'banner mostra envelope, não o texto');
 assert.doesNotMatch(banner, /segredo/);

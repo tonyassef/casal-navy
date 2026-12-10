@@ -821,6 +821,76 @@ const Store = {
     this._ls('reactions.' + this.user.id, (this._ls('reactions.' + this.user.id) || []).filter(r => !kill.has(r.note_id)));
   },
 
+  // ---------- mural de post-its (v105): tabela própria mural_posts ----------
+  // Post-it NUNCA mora em couple_notes. Se a tabela ainda não foi ativada
+  // (supabase/mural.sql não aplicado), o erro sobe marcado como
+  // muralUnavailable pra UI dizer "Mural aguardando ativação" sem fingir
+  // que salvou. Sem push, sem comentário: aqui não dispara nada.
+  _muralErr(e) {
+    const msg = String((e && e.message) || e || '');
+    if (/mural_posts|schema cache|does not exist|relation/i.test(msg)) {
+      const err = new Error('Mural aguardando ativação');
+      err.muralUnavailable = true;
+      return err;
+    }
+    return e instanceof Error ? e : new Error(msg || 'Falha no Mural');
+  },
+  async getMural() {
+    if (this.mode === 'cloud') {
+      try {
+        return await SB.sel('mural_posts', '?select=*&order=created_at.desc&limit=200') || [];
+      } catch (e) { throw this._muralErr(e); }
+    }
+    return this._ls('mural.' + this.user.id) || [];
+  },
+  async createMuralPost(post) {
+    const row = {
+      author_id: this.user.id, author_name: this.user.name || '',
+      text: String(post.text || '').slice(0, 120),
+      media_path: post.mediaPath || '',
+      kind: post.kind === 'win' ? 'win' : 'postit',
+      win_key: post.winKey || '',
+      reactions: {},
+    };
+    if (this.mode === 'cloud') {
+      try {
+        const rows = await SB.ins('mural_posts', row);
+        return rows && rows[0];
+      } catch (e) { throw this._muralErr(e); }
+    }
+    const k = 'mural.' + this.user.id;
+    const arr = this._ls(k) || [];
+    if (row.win_key && arr.some(x => x.win_key === row.win_key)) {
+      throw new Error('conquista já está no Mural');
+    }
+    const full = Object.assign({ id: this.uid(), created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString() }, row);
+    arr.unshift(full); this._ls(k, arr);
+    return full;
+  },
+  async updateMuralPost(id, patch) {
+    if (this.mode === 'cloud') {
+      try {
+        const rows = await SB.upd('mural_posts', '?id=eq.' + encodeURIComponent(id), patch);
+        return rows && rows[0];
+      } catch (e) { throw this._muralErr(e); }
+    }
+    const k = 'mural.' + this.user.id;
+    const arr = this._ls(k) || [];
+    const i = arr.findIndex(x => String(x.id) === String(id));
+    if (i >= 0) { arr[i] = Object.assign({}, arr[i], patch, { updated_at: new Date().toISOString() }); this._ls(k, arr); return arr[i]; }
+    return null;
+  },
+  async deleteMuralPost(id) {
+    if (this.mode === 'cloud') {
+      try { await SB.del('mural_posts', '?id=eq.' + encodeURIComponent(id)); }
+      catch (e) { throw this._muralErr(e); }
+      return;
+    }
+    const k = 'mural.' + this.user.id;
+    this._ls(k, (this._ls(k) || []).filter(x => String(x.id) !== String(id)));
+  },
+
   // ---------- mídia dos recados (foto / vídeo / vídeo-note / áudio) ----------
   // Sobe o arquivo pro bucket privado e devolve {path, type}.
   // type: 'photo' | 'video' | 'audio'. Foto com thumbBlob sobe também a

@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v101'; // exibida na tela Conta
+const APP_VERSION = 'v108'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -102,6 +102,8 @@ const S = {
   notes: [],             // recadinhos do casal
   checkins: [],          // check-ins na academia
   reactions: [],         // curtidas com emoji nos recados
+  mural: [],             // post-its do Mural (tabela mural_posts)
+  muralState: 'unknown', // unknown | ok | unavailable | error
 };
 function fmtDT(iso) {
   if (!iso) return '';
@@ -307,6 +309,8 @@ async function enterApp() {
   try { S.checkins = await Store.getCheckins(); } catch (e) { S.checkins = []; }
   try { S.reactions = await Store.getReactions(); } catch (e) { S.reactions = []; }
   try { S.summaries = await Store.getSummaries(); } catch (e) { S.summaries = []; }
+  try { S.mural = await Store.getMural(); S.muralState = 'ok'; }
+  catch (e) { S.mural = []; S.muralState = e.muralUnavailable ? 'unavailable' : 'error'; }
   await loadDraft();
   // pareamento: se alguém me emparelhou, retribuo (não bloqueia a entrada)
   try { Store.ensurePairBack(); } catch (e) {}
@@ -448,6 +452,27 @@ let _fechMetaT = null, _fechTickInt = null;
 function fechLocalKey(letter) {
   return 'cn_fechamento_' + (Store.user ? Store.user.id : 'anon') + '_' + S.todayDate + '_' + (letter || 'dom');
 }
+function fechOverrideKey() {
+  return 'cn_fech_override_' + (Store.user ? Store.user.id : 'anon');
+}
+function fechOverrideFor(date, letter, week) {
+  let ov = (S.meta && S.meta.fechamentoOverride) || null;
+  if (!ov || ov.date !== date) {
+    try { ov = JSON.parse(localStorage.getItem(fechOverrideKey()) || 'null'); } catch (e) { ov = null; }
+  }
+  if (!ov || ov.date !== date || (ov.letter || null) !== (letter || null) || ov.week !== week) return null;
+  return ov;
+}
+async function saveFechOverride(ov) {
+  if (S.meta) S.meta.fechamentoOverride = ov;
+  try { localStorage.setItem(fechOverrideKey(), JSON.stringify(ov)); } catch (e) {}
+  try {
+    const meta = (await Store.getMeta()) || {};
+    meta.fechamentoOverride = ov;
+    await Store.saveMeta(meta);
+    if (S.meta) S.meta.fechamentoOverride = ov;
+  } catch (e) { /* aparelho segura o ajuste de hoje */ }
+}
 function fechLoad(navy, d) {
   let base = null;
   try {
@@ -456,7 +481,15 @@ function fechLoad(navy, d) {
     if (t) base = { pushups: t.pushups, plankSec: t.plank_s, runSec: t.run_s };
   } catch (e) {}
   const letter = navyLetterOf(d);
-  const f = NavyCore.fechamentoFor(letter, navy.week, base);
+  let f = NavyCore.fechamentoFor(letter, navy.week, base);
+  // Ajuste do Coach Navy (v105): só o fechamento de HOJE pode vir
+  // reduzido/trocado por equivalente — o peso A–F nunca é tocado.
+  const ov = fechOverrideFor(S.todayDate, letter, navy.week);
+  let adjusted = false;
+  if (ov && Array.isArray(ov.exercises) && ov.exercises.length === f.exercises.length) {
+    f = Object.assign({}, f, { exercises: ov.exercises });
+    adjusted = true;
+  }
   const key = S.todayDate + '|' + (letter || 'dom') + '|' + navy.week;
   if (key !== _fechKey) { _fechKey = key; _fechOpen = null; _fechExpanded = false; }
   // candidatos: aparelho, meta do perfil (nuvem) e rascunho do dia
@@ -468,7 +501,7 @@ function fechLoad(navy, d) {
     .filter(Boolean)
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   const state = cands[0] || FechamentoCore.newState(S.todayDate, letter, navy.week, f);
-  _fech = { navy, d, f, letter, state };
+  _fech = { navy, d, f, letter, state, adjusted };
   return _fech;
 }
 function fechPersist() {
@@ -562,7 +595,8 @@ function fechCardHtml() {
   const allDone = FC.allDone(st);
   const navyDone = navy.done && !FC.anyProgress(st); // fez na aba Navy, sem marcar aqui
   const anyPending = f.exercises.some(e => FC.isPending(e));
-  const head = `<h3>⚓ Fechamento PRT · Semana ${navy.week} de 5</h3>`;
+  const head = `<h3>⚓ Fechamento PRT · Semana ${navy.week} de 5</h3>`
+    + (_fech.adjusted ? `<p class="fech-sub">Ajustado pelo ${esc(COACH_NAME)} pra hoje — o peso A–F segue inteiro.</p>` : '');
   if ((allDone || navyDone) && !_fechExpanded) {
     const resumo = f.exercises.map((e, i) => esc(e.name) + ' ✓').join(' · ');
     return `<div class="nt-card" id="hoje-navy-card">${head}
@@ -1202,7 +1236,7 @@ function renderHoje() {
   // fica inteiro sempre; o PRT entra como fechamento depois da Finalização.
   const navy = navyDayFor(S.todayDate);
 
-  let h = profileBar() + checkinCard() + noteBanner() + deloadBanner() + (offline
+  let h = profileBar() + checkinCard() + muralDailyHTML() + noteBanner() + deloadBanner() + (offline
     ? `<div class="card" style="border-color:var(--gold)"><div class="sub">📶 <b>Sem internet</b> — pode treinar normal, tudo sincroniza quando o sinal voltar.</div></div>`
     : '')
     + `<div class="card"><div class="day-head">
@@ -1343,6 +1377,7 @@ function renderHoje() {
   }));
   wireProfileBar();
   wireNoteBanner();
+  wireMuralDaily();
   wireDeloadBanner();
   const btnFinish = $('#btn-finish');
   if (btnFinish) btnFinish.addEventListener('click', finishWorkout);
@@ -3541,14 +3576,14 @@ function renderPlano() {
 $('#btn-plan-edit').addEventListener('click', () => { S.editPlan = !S.editPlan; renderPlano(); });
 
 /* ================= CONTA ================= */
-/* ================= RECADOS: CONVERSA DO CASAL 💌 (Frente 2, v97) =================
-   A aba virou conversa: balões, compositor fixo, lacrado, guardados,
-   incentivo rápido, cartão de conquista e áudio. Persistência sem
-   migração (ver js/recados-core.js): metadados no marcador da mensagem,
-   guardados/fixado na meta do próprio perfil, mídia no bucket de sempre
-   (miniatura leve ao lado da foto; arquivo cheio só ao tocar).
-   Coach continua como terceira sub-aba (caminho menos invasivo: nada do
-   Coach muda). O Mural antigo virou Guardados — nenhum dado apagado. */
+/* ================= RECADOS = CHAT | MURAL | COACH (v108) =================
+   Três pílulas fixas no topo. Chat: a conversa de sempre (balões,
+   lacrado, frases prontas, incentivo, reações, responder, guardados).
+   Mural: post-its de até 120 letras + 1 foto, tabela própria
+   mural_posts (supabase/mural.sql) — nunca a tabela do chat; conquista
+   nova vai pro Mural e o Chat mostra só uma linha discreta. Guardados
+   virou link no fim do Mural (continua pessoal). Coach: Coach Navy,
+   função própria navy-coach, sem paywall. */
 const _mediaURLs = new Map();
 let _sendingNote = false; // trava anti-duplicidade no envio de recados
 const RC = () => (typeof RecadosCore !== 'undefined' ? RecadosCore : null);
@@ -3619,10 +3654,15 @@ function recMeta() {
   if (!S.meta.recados) {
     let local = null;
     try { local = JSON.parse(localStorage.getItem('cn_recados_meta_' + myId()) || 'null'); } catch (e) {}
-    S.meta.recados = local || { saved: [], pinned: null, opened: [], pushOpened: [] };
+    S.meta.recados = local || { saved: [], pinned: null, opened: [], pushOpened: [], muted: false, hiddenMural: [] };
   }
   const r = S.meta.recados;
   r.saved = r.saved || []; r.opened = r.opened || []; r.pushOpened = r.pushOpened || [];
+  // v105: silenciar recados + post-its escondidos — pessoais, moram na
+  // meta do próprio perfil (profiles.meta.recados, já sincroniza) com
+  // espelho local por usuário via persistRecMeta. O outro nunca vê.
+  r.hiddenMural = r.hiddenMural || [];
+  if (r.muted === undefined) r.muted = false;
   if (r.pinned === undefined) r.pinned = null;
   return r;
 }
@@ -3843,51 +3883,199 @@ function wirePushBanner() {
 const REACT_EMOJIS = ['❤️', '😂', '🔥', '💪', '😮', '👏', '🥰'];
 const QUICK_CHEERS = ['💪 Força, amor!', '❤️ Orgulho de você', '🔥 Arrasa!'];
 
-/* ================= COACH JARVIS 💬 (inalterado) ================= */
-// Chat em tempo real com o coach (via Edge Function coach-chat).
-// O histórico fica neste aparelho, separado por usuário.
+/* ================= COACH NAVY ⚓ (v105) =================
+   Nome num lugar só: CoachCore.COACH_NAME. Chama a Edge Function
+   própria navy-coach (nunca coach-chat, sem paywall/créditos), que
+   recebe o contexto REAL montado aqui do estado do app — plano A–F do
+   dia, fechamento, semana do ciclo, testes, falta pra 60, data da
+   prova, últimos 14 dias. Chat e Mural NUNCA entram no contexto.
+   Sugestão de ajuste vem com marcador de ação e vira botão Aplicar:
+   só reduz o fechamento de hoje ou troca equivalente de hoje; o peso
+   A–F nunca é alterado. Voz: Web Speech API quando existe. */
+const COACH_NAME = (typeof CoachCore !== 'undefined' && CoachCore.COACH_NAME) || 'Coach Navy';
 function coachKey() { return 'coachchat.' + (Store.user && Store.user.id); }
 function coachHist() { try { return JSON.parse(localStorage.getItem(coachKey()) || '[]'); } catch (e) { return []; } }
 function coachSave(h) { try { localStorage.setItem(coachKey(), JSON.stringify(h.slice(-40))); } catch (e) {} }
 
-function renderCoach(seg) {
-  $('#recados-content').innerHTML = seg + `<div class="card"><h3>💬 Coach Jarvis</h3>
-    <div class="sub">Dúvidas do treino? Pergunte — técnicas, exercícios, sequência. E se quiser <b>trocar um exercício do plano</b>, é só pedir que eu já altero. 💪</div>
-    <div id="coach-msgs" class="coach-msgs"></div>
-    <div class="coach-input"><input id="coach-in" placeholder="Pergunte qualquer coisa..." maxlength="500" autocomplete="off">
-    <button class="btn primary" id="coach-send">➤</button></div>
-  </div>`;
-  wireRecSeg();
-  paintCoachMsgs(false);
-  const send = () => coachSend();
-  $('#coach-send').addEventListener('click', send);
-  $('#coach-in').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+function speechRecCtor() {
+  if (typeof window === 'undefined') return null;
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+}
+function coachVoiceSupported() { return !!speechRecCtor(); }
+let _coachSpeaking = false;
+function coachSpeak(text) {
+  if (typeof speechSynthesis === 'undefined') return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(String(text || ''));
+    u.lang = 'pt-BR';
+    const v = (speechSynthesis.getVoices() || []).find(x => /^pt[-_]BR/i.test(x.lang || ''))
+      || (speechSynthesis.getVoices() || []).find(x => /^pt/i.test(x.lang || ''));
+    if (v) u.voice = v;
+    u.onend = u.onerror = () => { _coachSpeaking = false; paintCoachVoiceBtn(); };
+    _coachSpeaking = true;
+    speechSynthesis.speak(u);
+    paintCoachVoiceBtn();
+  } catch (e) { _coachSpeaking = false; }
+}
+function coachShutUp() {
+  try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch (e) {}
+  _coachSpeaking = false;
+  paintCoachVoiceBtn();
+}
+function paintCoachVoiceBtn() {
+  const b = $('#coach-shutup');
+  if (b) b.classList.toggle('hidden', !_coachSpeaking);
 }
 
+/* Contexto real do estado — nada inventado, nada de Chat/Mural. */
+function coachContext() {
+  const d = (S.plan.days || [])[S.todayIdx] || { exercises: [] };
+  const letter = navyLetterOf(d);
+  const navy = navyDayFor(S.todayDate);
+  const st = navyCourseState();
+  let fechamento = null;
+  if (navy && typeof NavyCore !== 'undefined' && typeof FechamentoCore !== 'undefined') {
+    try {
+      const f = fechLoad(navy, d);
+      fechamento = {
+        title: f.f.title, minutesLabel: f.f.minutesLabel, adjusted: !!f.adjusted,
+        exercises: f.f.exercises.map((e, i) => ({
+          name: e.name, sets: e.sets, targetLabel: e.targetLabel,
+          doneSets: FechamentoCore.exDoneCount(f.state, i),
+        })),
+      };
+    } catch (e) { fechamento = null; }
+  }
+  const tests = st ? (st.tests || []).filter(t => t && t.is_valid !== false && t.pushups != null)
+    .slice().sort((a, b) => (a.taken_on < b.taken_on ? 1 : -1)) : [];
+  const latest = tests[0] || null;
+  let latestScore = null, missing60 = null;
+  if (latest && typeof NavyCore !== 'undefined') {
+    const t = { pushups: latest.pushups, plankSec: latest.plank_s, runSec: latest.run_s };
+    latestScore = NavyCore.scoreTest(t);
+    missing60 = Object.assign({}, NavyCore.missingTo(t, 60),
+      { text: NavyCore.missingGoalText(t) });
+  }
+  const cutoff = new Date(S.todayDate + 'T12:00:00');
+  cutoff.setDate(cutoff.getDate() - 13);
+  const cutoffISO = todayISO(cutoff);
+  const last14Logs = (S.logs || [])
+    .filter(l => l && String(l.log_date) >= cutoffISO && String(l.log_date) <= S.todayDate)
+    .map(l => ({ date: l.log_date, label: l.day_label,
+      exercises: (l.entries || []).filter(e => e && !e.kind).length }));
+  const last14Sessions = st ? (st.sessions || [])
+    .filter(x => x && String(x.planned_on) >= cutoffISO && String(x.planned_on) <= S.todayDate)
+    .map(x => ({ date: x.planned_on, kind: x.kind, status: x.status, week: x.week })) : [];
+  const draftEntries = (S.draft && S.draft.logDate === S.todayDate) ? S.draft.entries : null;
+  return {
+    date: S.todayDate,
+    planToday: {
+      letter, label: dayLabel(d),
+      exercises: (d.exercises || []).map((ex, i) => ({
+        name: ex.nameA, alt: ex.nameB || '', sets: ex.sets, reps: ex.reps,
+        technique: ex.technique || '',
+        doneSets: draftEntries && draftEntries[i]
+          ? (draftEntries[i].doneSets || []).filter(Boolean).length : 0,
+      })),
+    },
+    fechamento,
+    cycle: navy ? { week: navy.week, kind: navy.kind, dayIndex: navy.dayIndex, done: navy.done } : null,
+    testDate: (st && st.cycle && st.cycle.test_date) || null,
+    tests: tests.slice(0, 5).map(t => ({ date: t.taken_on, kind: t.kind,
+      pushups: t.pushups, plankSec: t.plank_s, runSec: t.run_s })),
+    latestScore, missing60,
+    last14Days: { workouts: last14Logs, navySessions: last14Sessions },
+  };
+}
+
+function renderCoach(seg) {
+  const voice = coachVoiceSupported();
+  $('#recados-content').innerHTML = seg + `<div class="card coach-card">
+    <h3>⚓ ${esc(COACH_NAME)}</h3>
+    <div class="sub">Calmo e direto: ele enxerga seu plano de hoje, o fechamento, a semana do ciclo e seus testes — e sugere o próximo passo. Não lê o Chat nem o Mural.</div>
+    <div id="coach-msgs" class="coach-msgs"></div>
+    ${voice ? '' : '<div class="coach-voice-note">🎙️ Voz não disponível neste navegador (ex.: Safari do iPhone) — escreve a pergunta que ele responde igual.</div>'}
+    </div>
+    <div class="rec-footer coach-footer">
+      <div class="composer-row">
+        <button type="button" class="composer-plus coach-mic" id="coach-mic" ${voice ? '' : 'disabled'}
+          aria-label="Perguntar falando" title="${voice ? 'Perguntar falando' : 'Voz não disponível neste navegador'}">🎙️</button>
+        <input id="coach-in" placeholder="Pergunta pro ${esc(COACH_NAME)}…" maxlength="500" autocomplete="off"
+          aria-label="Pergunta pro ${esc(COACH_NAME)}">
+        <button type="button" class="composer-send" id="coach-send" aria-label="Enviar pergunta">➤</button>
+      </div>
+      <button type="button" class="coach-shutup hidden" id="coach-shutup">🔇 Calar a voz</button>
+    </div>`;
+  wireRecSeg();
+  paintCoachMsgs(false);
+  paintCoachVoiceBtn();
+  const send = () => coachSend(false);
+  $('#coach-send').addEventListener('click', send);
+  $('#coach-in').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+  const mic = $('#coach-mic');
+  if (mic && voice) mic.addEventListener('click', coachListen);
+  const shut = $('#coach-shutup');
+  if (shut) shut.addEventListener('click', coachShutUp);
+}
+
+function coachActionBtnHTML(m, i) {
+  if (!m.action || m.applied) return m.applied ? '<div class="coach-applied">✓ Aplicado no fechamento de hoje</div>' : '';
+  const ctx = coachContext();
+  const exs = ctx.fechamento ? ctx.fechamento.exercises : [];
+  const valid = (typeof CoachCore !== 'undefined') ? CoachCore.validateAction(m.action, exs) : null;
+  if (!valid) return '';
+  return `<button type="button" class="coach-apply" data-coach-apply="${i}">Aplicar: ${esc(valid.label)}</button>`;
+}
 function paintCoachMsgs(typing) {
   const box = $('#coach-msgs'); if (!box) return;
   const hist = coachHist();
   if (!hist.length && !typing) {
-    box.innerHTML = `<div class="sub" style="text-align:center;padding:18px 0">Ex: "o que é rest-pause?"<br>ou "troca o exercício X do dia F por Y" 💪</div>`;
+    box.innerHTML = `<div class="sub" style="text-align:center;padding:18px 0">Ex.: "tô cansada, o que faço hoje?"<br>ou "quanto falta pra meta de 60?" ⚓</div>`;
     return;
   }
-  box.innerHTML = hist.map(m => `<div class="cmsg ${m.role === 'assistant' ? 'assistant' : 'user'}">${esc(m.text)}</div>`).join('')
+  box.innerHTML = hist.map((m, i) =>
+    `<div class="cmsg ${m.role === 'assistant' ? 'assistant' : 'user'}">${esc(m.text)}${m.role === 'assistant' ? coachActionBtnHTML(m, i) : ''}</div>`).join('')
     + (typing ? `<div class="cmsg assistant typing"><span></span><span></span><span></span></div>` : '');
+  $$('#coach-msgs [data-coach-apply]').forEach(b =>
+    b.addEventListener('click', () => coachApplySuggestion(+b.dataset.coachApply)));
   box.scrollTop = box.scrollHeight;
+  window.scrollTo(0, document.documentElement.scrollHeight);
 }
 
-async function coachSend() {
-  const inp = $('#coach-in'); const txt = ((inp && inp.value) || '').trim();
+async function coachApplySuggestion(i) {
+  const hist = coachHist();
+  const m = hist[i];
+  if (!m || !m.action || m.applied) return;
+  const navy = navyDayFor(S.todayDate);
+  const d = (S.plan.days || [])[S.todayIdx];
+  if (!navy || !d) { toast('Sem fechamento hoje pra ajustar.'); return; }
+  const f = fechLoad(navy, d);
+  const next = (typeof CoachCore !== 'undefined')
+    ? CoachCore.applyAction(f.f.exercises, m.action) : null;
+  if (!next) { toast('Essa sugestão não vale mais pro fechamento de hoje.'); return; }
+  await saveFechOverride({ date: S.todayDate, letter: f.letter, week: navy.week,
+    exercises: next, at: Date.now() });
+  m.applied = true;
+  coachSave(hist);
+  paintCoachMsgs(false);
+  renderHoje();
+  toast('✓ Fechamento de hoje ajustado — peso A–F intacto.');
+}
+
+async function coachSend(speakReply, presetText) {
+  const inp = $('#coach-in');
+  const txt = String(presetText != null ? presetText : ((inp && inp.value) || '')).trim();
   if (!txt) return;
-  inp.value = '';
+  if (inp) inp.value = '';
   const hist = coachHist();
   hist.push({ role: 'user', text: txt, at: Date.now() });
   coachSave(hist); paintCoachMsgs(true);
   try {
     const res = await coachAsk(txt, hist.slice(-12));
-    hist.push({ role: 'assistant', text: res.reply, at: Date.now() });
+    hist.push({ role: 'assistant', text: res.reply, action: res.action || null, at: Date.now() });
     coachSave(hist); paintCoachMsgs(false);
-    if (res.action) coachApplyAction(res.action);
+    if (speakReply) coachSpeak(res.reply);
   } catch (e) {
     hist.push({ role: 'assistant', text: '⚠️ ' + (e.message || 'Não consegui responder agora. Tenta de novo?'), at: Date.now() });
     coachSave(hist); paintCoachMsgs(false);
@@ -3895,64 +4083,354 @@ async function coachSend() {
 }
 
 async function coachAsk(txt, hist) {
-  if (Store.mode !== 'cloud' || !SB.token) throw new Error('O coach precisa da nuvem ativada. ☁️');
-  const d = S.plan.days[S.todayIdx] || { exercises: [] };
-  const plan = {
-    today: dayLabel(d),
-    days: (S.plan.days || []).map(x => dayLabel(x)),
-    exercises: (d.exercises || []).map(ex => ({ a: ex.nameA, b: ex.nameB, sets: ex.sets, reps: ex.reps, technique: ex.technique })),
-  };
+  if (Store.mode !== 'cloud' || !SB.token) throw new Error('O ' + COACH_NAME + ' precisa da nuvem ativada. ☁️');
   const base = String((Store.cfg && Store.cfg.url) || '').replace(/\/+$/, '');
-  const r = await fetch(base + '/functions/v1/coach-chat', {
+  const r = await fetch(base + '/functions/v1/navy-coach', {
     method: 'POST',
     headers: { 'apikey': Store.cfg.key, 'Authorization': 'Bearer ' + SB.token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: txt, history: hist, plan, userName: Store.user.name }),
+    body: JSON.stringify({ message: txt, history: hist, context: coachContext(), userName: Store.user.name }),
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
   return data;
 }
 
-// executa a ação pedida ao coach (ex.: trocar exercício do plano)
-async function coachApplyAction(a) {
+/* Voz tempo real (web): fala -> transcreve -> envia -> resposta falada. */
+let _coachRec = null;
+function coachListen() {
+  const Ctor = speechRecCtor();
+  if (!Ctor) { toast('Voz não disponível neste navegador 🎙️'); return; }
+  if (_coachRec) { try { _coachRec.stop(); } catch (e) {} return; }
+  coachShutUp();
+  const rec = new Ctor();
+  _coachRec = rec;
+  rec.lang = 'pt-BR';
+  rec.interimResults = true;
+  rec.continuous = false;
+  const mic = $('#coach-mic');
+  const inp = $('#coach-in');
+  if (mic) { mic.classList.add('listening'); mic.textContent = '⏹️'; }
+  if (inp) inp.placeholder = 'Ouvindo… fala aí 🎙️';
+  let finalText = '';
+  rec.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) finalText += t; else interim += t;
+    }
+    if (inp) inp.value = (finalText + interim).trim();
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      toast('Sem permissão pro microfone — libera nas configurações do navegador 🎙️');
+    } else if (e.error !== 'aborted' && e.error !== 'no-speech') {
+      toast('Não consegui ouvir — tenta de novo ou escreve 🎙️');
+    }
+  };
+  rec.onend = () => {
+    _coachRec = null;
+    const m2 = $('#coach-mic');
+    if (m2) { m2.classList.remove('listening'); m2.textContent = '🎙️'; }
+    const i2 = $('#coach-in');
+    if (i2) i2.placeholder = 'Pergunta pro ' + COACH_NAME + '…';
+    const txt = finalText.trim();
+    if (txt) coachSend(true, txt);
+  };
+  try { rec.start(); } catch (e) { _coachRec = null; toast('Não consegui abrir o microfone 🎙️'); }
+}
+
+/* ================= MURAL DE POST-ITS 📌 (v105) =================
+   Tabela própria mural_posts — post-it nunca vai pra couple_notes.
+   Até 120 letras + 1 foto opcional (mesmo upload de mídia do chat),
+   os dois postam, cada um edita/apaga só o seu, reação só emoji,
+   sem push, sem comentário, não expira (12 visíveis + Arquivo).
+   Se a tabela não responder: "Mural aguardando ativação", sem fingir
+   que salvou. */
+const MC = () => (typeof MuralCore !== 'undefined' ? MuralCore : null);
+let _muralArchiveOpen = false;
+
+async function refreshMural() {
   try {
-    if (!a || a.type !== 'swap_exercise' || !a.to) return;
-    const days = S.plan.days || [];
-    const nk = s => normName(s || '');
-    const dk = nk(a.day);
-    let di = days.findIndex(x => nk(dayLabel(x)) === dk);
-    if (di < 0 && dk) di = days.findIndex(x => nk(dayLabel(x)).indexOf(dk) >= 0);
-    if (di < 0) { toast('Não achei o dia "' + (a.day || '') + '" no plano. 🤔'); return; }
-    const fk = nk(a.from);
-    const exs = days[di].exercises || [];
-    const ei = exs.findIndex(ex => {
-      const na = nk(ex.nameA), nb = nk(ex.nameB);
-      return (fk && (na === fk || nb === fk || na.indexOf(fk) >= 0 || nb.indexOf(fk) >= 0 || fk.indexOf(na) >= 0));
+    S.mural = await Store.getMural();
+    S.muralState = 'ok';
+  } catch (e) {
+    S.muralState = e.muralUnavailable ? 'unavailable' : 'error';
+    if (S.muralState === 'unavailable') S.mural = [];
+  }
+  return S.muralState;
+}
+function muralUnavailableHTML() {
+  return `<div class="card mural-wait">
+    <h3>📌 Mural aguardando ativação</h3>
+    <div class="sub">O Mural ainda não foi ativado no servidor, então nenhum post-it foi salvo — nada aqui é fingido. Assim que ativar, os post-its de vocês aparecem nesta aba.</div>
+  </div>`;
+}
+const POSTIT_COLORS = ['#fff7c2', '#ffe3ec', '#dff3ff', '#e4f7df', '#f3e8ff', '#ffe9d6'];
+function postitColor(p) {
+  const s = String(p.id || p.created_at || '');
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) >>> 0;
+  return POSTIT_COLORS[h % POSTIT_COLORS.length];
+}
+function postitHTML(p) {
+  const mc = MC();
+  const mine = String(p.author_id) === myId();
+  const who = mine ? 'Você' : firstName(p.author_name || partnerDisplayName());
+  const reactions = mc ? mc.reactionList(p.reactions) : [];
+  const myReaction = (p.reactions || {})[myId()] || '';
+  const rc = RC();
+  const photo = p.media_path
+    ? `<button type="button" class="postit-photo" data-mural-photo="${esc(p.id)}" aria-label="Ver foto do post-it">
+         <img data-thumb="${esc(rc ? rc.thumbPath(p.media_path) : '')}" alt="foto do post-it">
+         <span class="chat-media-tag">📷 toque pra ver</span></button>`
+    : '';
+  return `<article class="postit${p.kind === 'win' ? ' win' : ''}" style="background:${postitColor(p)}" data-postit="${esc(p.id)}">
+    <div class="postit-head"><b>${esc(who)}</b><span>${esc(fmtDT(p.created_at))}</span>
+      <button type="button" class="postit-menu" data-mural-menu="${esc(p.id)}" aria-label="Ações do post-it">⋯</button></div>
+    ${photo}
+    ${p.text ? `<p class="postit-text">${esc(p.text)}</p>` : ''}
+    <div class="postit-reactions">
+      ${reactions.length ? `<span class="postit-reacted">${reactions.map(r => esc(r.emoji)).join('')}</span>` : ''}
+      ${REACT_EMOJIS.map(e => `<button type="button" class="postit-react${myReaction === e ? ' on' : ''}"
+        data-mural-react="${esc(p.id)}" data-emoji="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}
+    </div>
+  </article>`;
+}
+function muralHTML() {
+  const guardadosLink = `<button type="button" class="guardados-link" id="goto-guardados">📌 Guardados — os recados que você guardou ›</button>`;
+  if (S.muralState === 'unavailable') return muralUnavailableHTML() + guardadosLink;
+  if (S.muralState === 'error') {
+    return `<div class="card mural-wait"><h3>📌 Mural</h3>
+      <div class="sub">Não consegui carregar o Mural agora (rede?). Nada foi apagado — tenta de novo já já.</div>
+      <button type="button" class="btn primary" id="mural-retry">Tentar de novo</button></div>` + guardadosLink;
+  }
+  const mc = MC();
+  const parts = mc ? mc.split(S.mural || [], recMeta().hiddenMural)
+    : { visible: S.mural || [], archive: [] };
+  const grid = parts.visible.length
+    ? `<div class="mural-grid">${parts.visible.map(postitHTML).join('')}</div>`
+    : `<div class="chat-empty">Nenhum post-it ainda.<br>Cola o primeiro aqui embaixo! 📌</div>`;
+  const archive = parts.archive.length
+    ? `<details class="mural-archive" ${_muralArchiveOpen ? 'open' : ''}>
+         <summary>🗂️ Arquivo (${parts.archive.length} post-it${parts.archive.length === 1 ? '' : 's'} mais antigo${parts.archive.length === 1 ? '' : 's'})</summary>
+         <div class="mural-grid">${parts.archive.map(postitHTML).join('')}</div>
+       </details>`
+    : '';
+  return `<div class="mural-intro">Post-its de vocês dois — até 120 letras, com foto se quiser. Não expira: os 12 mais novos ficam aqui, o resto no Arquivo.</div>`
+    + grid + archive + guardadosLink;
+}
+function muralFooterHTML() {
+  return `<div class="rec-footer mural-footer">
+    <button type="button" class="mural-new" id="mural-new">+ Novo post-it</button>
+  </div>`;
+}
+function wireMural() {
+  const g = $('#goto-guardados');
+  if (g) g.addEventListener('click', () => { S.recMode = 'guardados'; renderRecados(); });
+  const retry = $('#mural-retry');
+  if (retry) retry.addEventListener('click', async () => { await refreshMural(); renderRecados(); });
+  const nw = $('#mural-new');
+  if (nw) nw.addEventListener('click', () => openPostitEditor(null));
+  const arch = $('.mural-archive');
+  if (arch) arch.addEventListener('toggle', () => { _muralArchiveOpen = arch.open; });
+}
+
+/* Editor de post-it: novo ou edição do próprio. Foto opcional reusando
+   o upload de mídia existente (bucket recado-media + miniatura). */
+function openPostitEditor(post, presetText) {
+  const mc = MC();
+  const max = mc ? mc.MAX_TEXT : 120;
+  let photoFile = null, photoThumb = null;
+  const initial = post ? (post.text || '') : (presetText || '');
+  openModal(`<h3>${post ? '✏️ Editar post-it' : '📌 Novo post-it'}</h3>
+    <textarea id="postit-text" maxlength="${max}" rows="3"
+      placeholder="Até ${max} letras, direto ao ponto 💌">${esc(initial)}</textarea>
+    <div class="postit-count"><span id="postit-count">${initial.length}</span>/${max} letras</div>
+    ${post && post.media_path ? '<div class="sub">Este post-it já tem foto — ela continua.</div>' : `
+    <button type="button" class="act-btn" id="postit-photo-btn">📷 Adicionar 1 foto (opcional)</button>
+    <div class="sub" id="postit-photo-name"></div>`}
+    <button type="button" class="btn primary" id="postit-save">${post ? 'Salvar' : 'Colar no Mural 📌'}</button>
+    <button type="button" class="btn" id="postit-cancel">Cancelar</button>`);
+  const ta = $('#postit-text');
+  ta.addEventListener('input', () => { $('#postit-count').textContent = ta.value.length; });
+  ta.focus();
+  const photoBtn = $('#postit-photo-btn');
+  if (photoBtn) photoBtn.addEventListener('click', () => {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = 'image/*';
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      if (f.size > 25 * 1024 * 1024) { toast('Foto muito grande (máx 25MB) 😕'); return; }
+      photoFile = f;
+      photoThumb = await makeThumb(f);
+      const nm = $('#postit-photo-name');
+      if (nm) nm.textContent = '📷 Foto pronta: ' + (f.name || 'imagem');
     });
-    if (ei < 0) { toast('Não achei "' + (a.from || '') + '" no ' + dayLabel(days[di]) + '. 🤔'); return; }
-    const ex = exs[ei];
-    const na = nk(ex.nameA);
-    const matchedA = fk && (na === fk || na.indexOf(fk) >= 0 || fk.indexOf(na) >= 0);
-    const oldName = matchedA ? ex.nameA : ex.nameB;
-    if (matchedA) ex.nameA = a.to; else ex.nameB = a.to;
-    await Store.savePlan(S.plan);
-    renderHoje(); renderPlano();
-    savedToast('✅ Troquei "' + (oldName || a.from) + '" por "' + a.to + '" no ' + dayLabel(days[di]) + '.');
-  } catch (e) { toast('Não consegui alterar o plano 😕'); }
+    input.click();
+  });
+  $('#postit-cancel').addEventListener('click', closeModal);
+  $('#postit-save').addEventListener('click', async () => {
+    const btn = $('#postit-save');
+    const hasPhoto = !!photoFile || !!(post && post.media_path);
+    const v = mc ? mc.validatePost(ta.value, hasPhoto) : { ok: true, text: ta.value.trim() };
+    if (!v.ok) { toast(v.error); return; }
+    btn.disabled = true; btn.textContent = 'Colando…';
+    try {
+      if (post) {
+        await Store.updateMuralPost(post.id, { text: v.text });
+      } else {
+        let mediaPath = '';
+        if (photoFile) {
+          const up = await Store.uploadRecadoMedia(photoFile, 'photo', photoThumb);
+          mediaPath = up.path;
+        }
+        await Store.createMuralPost({ text: v.text, mediaPath });
+      }
+      await refreshMural();
+      closeModal();
+      S.recMode = 'mural';
+      renderRecados();
+      toast(post ? 'Post-it atualizado 📌' : 'Post-it colado no Mural! 📌');
+    } catch (e) {
+      btn.disabled = false; btn.textContent = post ? 'Salvar' : 'Colar no Mural 📌';
+      if (e.muralUnavailable) {
+        S.muralState = 'unavailable';
+        toast('📌 Mural aguardando ativação — nada foi salvo.');
+      } else toast(e.message || 'Não deu pra salvar o post-it 😕');
+    }
+  });
+}
+
+function openPostitActions(p) {
+  const mine = String(p.author_id) === myId();
+  openModal(`<h3>📌 Post-it ${mine ? 'seu' : 'de ' + esc(firstName(p.author_name || partnerDisplayName()))}</h3>
+    <div class="act-list">
+      ${mine ? '<button type="button" class="act-btn" data-mact="edit">✏️ Editar</button>' : ''}
+      <button type="button" class="act-btn" data-mact="hide">🙈 Esconder pra mim</button>
+      ${mine ? '<button type="button" class="act-btn danger" data-mact="del">🗑️ Apagar</button>' : ''}
+      <button type="button" class="act-btn" data-mact="close">Fechar</button>
+    </div>`);
+  $$('#modal-card [data-mact]').forEach(b => b.addEventListener('click', async () => {
+    const act = b.dataset.mact;
+    closeModal();
+    if (act === 'edit') { openPostitEditor(p); return; }
+    if (act === 'hide') {
+      // só pra si, sem aviso ao outro
+      const r = recMeta();
+      if (!r.hiddenMural.includes(String(p.id))) r.hiddenMural.push(String(p.id));
+      persistRecMeta();
+      renderRecados();
+      renderHoje();
+      toast('Escondido pra você 🙈 O outro continua vendo.');
+      return;
+    }
+    if (act === 'del') {
+      if (!confirm('Apagar este post-it?')) return;
+      try {
+        await Store.deleteMuralPost(p.id);
+        await refreshMural();
+        renderRecados();
+        toast('Post-it apagado.');
+      } catch (e) {
+        toast(e.muralUnavailable ? '📌 Mural aguardando ativação.' : (e.message || 'Não deu pra apagar 😕'));
+      }
+    }
+  }));
+}
+async function reactMural(p, emoji) {
+  const mc = MC();
+  if (!mc) return;
+  const next = mc.toggleReaction(p.reactions, myId(), emoji);
+  try {
+    await Store.updateMuralPost(p.id, { reactions: next });
+    p.reactions = next;
+    renderRecados();
+  } catch (e) {
+    toast(e.muralUnavailable ? '📌 Mural aguardando ativação.' : (e.message || 'Não deu pra reagir 😕'));
+  }
+}
+
+/* Post-it do dia no check-in da aba Hoje: um por dia, rodízio
+   determinístico (mesmo nos dois aparelhos). */
+function muralDailyHTML() {
+  if (S.muralState !== 'ok' || S.todayDate !== todayISO()) return '';
+  const mc = MC();
+  if (!mc) return '';
+  const p = mc.dailyPick(S.mural || [], S.todayDate, recMeta().hiddenMural);
+  if (!p) return '';
+  const who = String(p.author_id) === myId() ? 'Você' : firstName(p.author_name || partnerDisplayName());
+  return `<button type="button" class="card mural-daily" id="mural-daily" style="background:${postitColor(p)}">
+    <span class="mural-daily-head">📌 Post-it do dia · ${esc(who)}</span>
+    <span class="mural-daily-text">${esc(p.text || '📷 Foto no Mural')}</span>
+  </button>`;
+}
+function wireMuralDaily() {
+  const el = $('#mural-daily');
+  if (el) el.addEventListener('click', () => {
+    S.recMode = 'mural';
+    showScreen('recados');
+    renderRecados();
+    refreshNotes();
+  });
 }
 
 /* ================= CONVERSA ================= */
 function wireRecSeg() {
   $$('#recados-content [data-rm]').forEach(b => b.addEventListener('click', () => {
+    if (S.recMode === 'coach' && b.dataset.rm !== 'coach') coachShutUp();
     S.recMode = b.dataset.rm;
-    renderRecados({ scrollBottom: S.recMode === 'recados' });
+    if (S.recMode === 'chat') _recadosOpened = true;
+    renderRecados({ scrollBottom: S.recMode === 'chat' });
+    if (S.recMode === 'mural') refreshMural().then(() => { if (S.recMode === 'mural') renderRecados(); });
   }));
 }
+/* Três pílulas FIXAS no topo da aba: Chat | Mural | Coach.
+   Guardados não é pílula: é link no fim do Mural (pílula Mural acesa). */
 function recSegHTML(mode) {
-  return `<div class="seg chat-seg">
-    <button data-rm="recados" class="${mode === 'recados' ? 'active' : ''}">💌 Recados</button>
-    <button data-rm="guardados" class="${mode === 'guardados' ? 'active' : ''}">📌 Guardados</button>
-    <button data-rm="coach" class="${mode === 'coach' ? 'active' : ''}">💬 Coach</button></div>`;
+  const active = mode === 'guardados' ? 'mural' : mode;
+  const pill = (m, label) =>
+    `<button type="button" data-rm="${m}" class="rec-pill${active === m ? ' active' : ''}" aria-pressed="${active === m}">${label}</button>`;
+  return `<div class="rec-pills" role="tablist" aria-label="Recados">
+    ${pill('chat', '💌 Chat')}${pill('mural', '📌 Mural')}${pill('coach', '⚓ Coach')}</div>`;
+}
+function muteToggleHTML() {
+  const muted = !!recMeta().muted;
+  return `<div class="mute-row">
+    <span>${muted ? '🔕 Recados silenciados pra você' : '🔔 Recados com aviso'}</span>
+    <button type="button" class="mute-toggle${muted ? ' on' : ''}" id="mute-toggle"
+      aria-pressed="${muted}" aria-label="Silenciar recados">${muted ? 'Silenciado' : 'Silenciar'}</button>
+  </div>`;
+}
+function wireMuteToggle() {
+  const b = $('#mute-toggle');
+  if (!b) return;
+  b.addEventListener('click', () => {
+    const r = recMeta();
+    r.muted = !r.muted;
+    persistRecMeta();
+    updateRecadosBadge();
+    renderRecados();
+    renderHoje();
+    toast(r.muted ? '🔕 Silenciado: sem push, sem badge, sem banner pra você.'
+                  : '🔔 Avisos de recado ligados de novo.');
+  });
+}
+/* Badge da aba Recados: recados do outro ainda não vistos.
+   Silenciado = sem badge. */
+function updateRecadosBadge() {
+  const el = document.getElementById('rec-badge');
+  if (!el) return;
+  let n = 0;
+  try {
+    if (!recMeta().muted) {
+      const seen = seenNotes();
+      n = (S.notes || []).filter(x => String(x.from_user_id) !== myId()
+        && !seen.has(String(x.id)) && !noteView(x).sealedClosed).length;
+    }
+  } catch (e) { n = 0; }
+  el.textContent = n > 9 ? '9+' : String(n);
+  el.classList.toggle('hidden', n === 0);
 }
 function sortedNotes() {
   return (S.notes || []).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
@@ -4008,6 +4486,12 @@ function winCardHTML(n, v, mine) {
 function bubbleHTML(n, prev, byId) {
   const mine = String(n.from_user_id) === myId();
   const v = noteView(n);
+  if (v.parsed.kind === 'winline') {
+    const who = mine ? 'Você' : firstName(n.from_name || partnerDisplayName());
+    return `<div class="chat-row winline-row" data-row="${esc(n.id)}">
+      <button type="button" class="chat-winline" data-goto-mural="1"
+        aria-label="Conquista no Mural — toque pra abrir">${esc(v.parsed.text)}<span>${esc(who)} · ${esc(hhmm(n.created_at))}</span></button></div>`;
+  }
   const rc = RC();
   const blockStart = !prev || !(rc && rc.sameBlock(prev, n));
   const avatar = !mine
@@ -4110,7 +4594,7 @@ function guardadosHTML(notes) {
       <span class="saved-txt">${esc(txt || (rc ? rc.mediaPlaceholder(n.media_type) : '💌'))}</span></button>`;
   };
   return `<div class="card"><h3>📌 Guardados</h3>
-    <div class="sub">Os recados que você guardou e as fotos de vocês — o antigo Mural mora aqui agora. Toque num recado pra ver na conversa.</div>
+    <div class="sub">Os recados que você guardou e as fotos de vocês — só você vê esta lista. Toque num recado pra ver na conversa.</div>
     ${pinned ? `<div class="saved-sec">Fixado no topo</div>${savedRow(pinned)}` : ''}
     ${saved.length ? `<div class="saved-sec">Recados guardados</div>${saved.map(savedRow).join('')}`
       : '<div class="sub" style="text-align:center;padding:10px 0">Nada guardado ainda. Toque num balão da conversa e escolha <b>Guardar</b>. 💌</div>'}
@@ -4134,20 +4618,24 @@ function renderRecados(opts) {
   if (!opts.skipCapture) captureComposer();
   const content = $('#recados-content');
   if (!content) return;
-  let mode = S.recMode || 'recados';
-  if (mode === 'mural') mode = 'guardados'; // sub-aba antiga -> Guardados
+  let mode = S.recMode || 'chat';
+  if (mode === 'recados') mode = 'chat'; // nome antigo da conversa
+  if (['chat', 'mural', 'coach', 'guardados'].indexOf(mode) < 0) mode = 'chat';
   S.recMode = mode;
   const seg = recSegHTML(mode);
-  content.classList.toggle('has-composer', mode === 'recados');
+  content.classList.toggle('has-composer', mode === 'chat');
+  content.classList.toggle('has-footer', mode === 'mural' || mode === 'coach');
+  updateRecadosBadge();
   if (mode === 'coach') { renderCoach(seg); return; }
   const notes = sortedNotes();
   // Defeito 3: só marca como lido ao ABRIR a conversa nesta sessão —
   // renderizar em segundo plano (abrir o app) não marca nada. Lacrado
   // fechado também não conta como lido.
-  if (mode === 'recados' && _recadosOpened && S.screen === 'recados') {
+  if (mode === 'chat' && _recadosOpened && S.screen === 'recados') {
     notes.forEach(n => {
       if (String(n.from_user_id) !== myId() && !noteView(n).sealedClosed) markNoteSeen(n.id);
     });
+    updateRecadosBadge();
   }
   const prevY = (typeof window !== 'undefined' && window.scrollY) || 0;
   const docH = (typeof document !== 'undefined' && document.documentElement)
@@ -4157,10 +4645,23 @@ function renderRecados(opts) {
     && document.activeElement.id === 'chat-input';
 
   if (mode === 'guardados') {
-    content.innerHTML = seg + guardadosHTML(notes);
+    content.innerHTML = seg
+      + `<button type="button" class="guardados-link back" id="back-mural">‹ Voltar ao Mural</button>`
+      + guardadosHTML(notes);
     wireRecSeg();
     wireChatDelegation();
+    const back = $('#back-mural');
+    if (back) back.addEventListener('click', () => { S.recMode = 'mural'; renderRecados(); });
     hydrateThumbs(content);
+    return;
+  }
+  if (mode === 'mural') {
+    content.innerHTML = seg + muralHTML() + muralFooterHTML();
+    wireRecSeg();
+    wireChatDelegation();
+    wireMural();
+    hydrateThumbs(content);
+    if (prevY && opts.fromPoll) window.scrollTo(0, prevY);
     return;
   }
   const byId = {};
@@ -4175,9 +4676,10 @@ function renderRecados(opts) {
   if (!notes.length) {
     chat = `<div class="chat-empty">Nenhum recadinho ainda.<br>Escreve o primeiro aqui embaixo! 💌</div>`;
   }
-  content.innerHTML = seg + pushBannerHTML() + pinnedBarHTML(notes)
+  content.innerHTML = seg + muteToggleHTML() + pushBannerHTML() + pinnedBarHTML(notes)
     + `<div class="chat-list" id="chat-list">${chat}</div>` + composerHTML();
   wireRecSeg();
+  wireMuteToggle();
   wirePushBanner();
   wireChatDelegation();
   wireComposer();
@@ -4206,7 +4708,7 @@ function focusNoteRow(id) {
 // abrir a conversa de verdade (aba, banner, notificação, link)
 function openRecados(focusId) {
   _recadosOpened = true;
-  S.recMode = 'recados';
+  S.recMode = 'chat';
   showScreen('recados');
   renderRecados({ scrollBottom: !focusId, focusId });
   refreshNotes();
@@ -4221,7 +4723,8 @@ function handleDeepLink() {
 /* ---- atualização sozinha: polling leve + voltar pra aba (defeito 4) ---- */
 function notesSignature() {
   const ids = a => (a || []).map(x => String(x.id || (x.user_id + '|' + x.log_date))).join(',');
-  return ids(S.notes) + '#' + ids(S.reactions) + '#' + ids(S.checkins) + '#' + ids(S.summaries);
+  const muralSig = (S.mural || []).map(p => String(p.id) + ':' + JSON.stringify(p.reactions || {}) + ':' + (p.text || '')).join(',');
+  return ids(S.notes) + '#' + ids(S.reactions) + '#' + ids(S.checkins) + '#' + ids(S.summaries) + '#' + muralSig;
 }
 async function refreshNotes() {
   if (_recRefreshing || !Store.user) return;
@@ -4232,11 +4735,13 @@ async function refreshNotes() {
       Store.getReactions().catch(() => S.reactions),
       Store.getCheckins().catch(() => S.checkins),
       Store.getSummaries().catch(() => S.summaries),
+      refreshMural(),
     ]);
     const before = _recSig;
     S.notes = notes || S.notes; S.reactions = reactions || S.reactions;
     S.checkins = checkins || S.checkins; S.summaries = summaries || S.summaries;
     _recSig = notesSignature();
+    updateRecadosBadge();
     evaluateSealedTransitions();
     if (_recSig === before) return;
     const modalOpen = !$('#modal').classList.contains('hidden');
@@ -4277,6 +4782,8 @@ function openNoteActions(n) {
       <button type="button" class="act-btn" data-act="save">${saved ? '📌 Remover dos guardados' : '📌 Guardar'}</button>
       <button type="button" class="act-btn" data-act="pin">${pinned ? '📍 Desfixar do topo' : '📍 Fixar no topo'}</button>
       ${v.parsed.kind === 'win' ? '<button type="button" class="act-btn" data-act="share">📤 Compartilhar conquista</button>' : ''}
+      ${mine && v.parsed.kind !== 'sealed' && v.parsed.kind !== 'winline' && (v.parsed.text || '').trim()
+        ? '<button type="button" class="act-btn" data-act="mural">📌 Publicar no mural</button>' : ''}
       ${mine ? '<button type="button" class="act-btn danger" data-act="del">🗑️ Apagar</button>' : ''}
       <button type="button" class="act-btn" data-act="close">Fechar</button>
     </div>`);
@@ -4296,7 +4803,7 @@ function openNoteActions(n) {
       if (saved) rr.saved = rr.saved.filter(id => id !== String(n.id));
       else rr.saved.push(String(n.id));
       persistRecMeta();
-      toast(saved ? 'Removido dos guardados.' : 'Guardado! 📌 Fica na aba Guardados.');
+      toast(saved ? 'Removido dos guardados.' : 'Guardado! 📌 Fica em Guardados, no fim do Mural.');
       renderRecados();
     } else if (act === 'pin') {
       recMeta().pinned = pinned ? null : String(n.id);
@@ -4305,6 +4812,9 @@ function openNoteActions(n) {
       renderRecados();
     } else if (act === 'share') {
       shareWin(n);
+    } else if (act === 'mural') {
+      const mc = MC();
+      openPostitEditor(null, mc ? mc.toPostItText(v.parsed.text) : v.parsed.text);
     } else if (act === 'del') {
       if (!confirm('Apagar este recado?')) return;
       await Store.deleteNote(n.id);
@@ -4354,8 +4864,32 @@ function wireChatDelegation() {
   content.addEventListener('click', async e => {
     const find = sel => e.target.closest ? e.target.closest(sel) : null;
     const byId = id => (S.notes || []).find(n => String(n.id) === String(id));
+    const gotoMural = find('[data-goto-mural]');
+    if (gotoMural) {
+      S.recMode = 'mural'; renderRecados();
+      refreshMural().then(() => { if (S.recMode === 'mural') renderRecados(); });
+      return;
+    }
+    const muralReact = find('[data-mural-react]');
+    if (muralReact) {
+      const p = (S.mural || []).find(x => String(x.id) === String(muralReact.dataset.muralReact));
+      if (p) reactMural(p, muralReact.dataset.emoji);
+      return;
+    }
+    const muralMenu = find('[data-mural-menu]');
+    if (muralMenu) {
+      const p = (S.mural || []).find(x => String(x.id) === String(muralMenu.dataset.muralMenu));
+      if (p) openPostitActions(p);
+      return;
+    }
+    const muralPhoto = find('[data-mural-photo]');
+    if (muralPhoto) {
+      const p = (S.mural || []).find(x => String(x.id) === String(muralPhoto.dataset.muralPhoto));
+      if (p) openMediaViewer({ id: p.id, media_path: p.media_path, media_type: 'photo' });
+      return;
+    }
     const jump = find('[data-jump]');
-    if (jump) { S.recMode = 'recados'; renderRecados({ focusId: jump.dataset.jump }); return; }
+    if (jump) { S.recMode = 'chat'; _recadosOpened = true; renderRecados({ focusId: jump.dataset.jump }); return; }
     const winReact = find('[data-win-react]');
     if (winReact) { const n = byId(winReact.dataset.winReact); if (n) reactTo(n, winReact.dataset.emoji); return; }
     const winShare = find('[data-win-share]');
@@ -4680,19 +5214,37 @@ async function postWinCard(data) {
   try {
     const rc = RC();
     if (!rc || !Store.user || !data || !data.key) return;
-    const exists = (S.notes || []).some(n => {
+    const inChat = (S.notes || []).some(n => {
       const p = parseNoteSafe(n);
-      return p.kind === 'win' && p.meta && p.meta.key === data.key
+      return (p.kind === 'win' || p.kind === 'winline') && p.meta && p.meta.key === data.key
         && String(n.from_user_id) === myId();
     });
-    if (exists) return;
+    if (inChat) return;
     const to = partnerToName();
     if (!to || to === 'seu amor') return;
-    const row = await Store.saveNote(to, rc.encodeWin(data), null, null);
+    // conquista nova vai pro MURAL; o Chat mostra só a linha discreta.
+    // Se o Mural não responder (aguardando ativação), cai pro cartão de
+    // conquista no Chat — a conquista nunca se perde nem se finge salva.
+    let muralOk = false;
+    try {
+      await refreshMural();
+      const already = (S.mural || []).some(p => p.win_key === data.key
+        && String(p.author_id) === myId());
+      if (!already) {
+        const mc = MC();
+        const text = mc ? mc.toPostItText(rc.winHuman(data)) : rc.winHuman(data).slice(0, 120);
+        await Store.createMuralPost({ text, kind: 'win', winKey: data.key });
+        await refreshMural();
+      }
+      muralOk = true;
+    } catch (e) { muralOk = false; }
+    const row = await Store.saveNote(to,
+      muralOk ? rc.encodeWinLine(data) : rc.encodeWin(data), null, null);
     S.notes = await Store.getNotes();
     if (row && !(S.notes || []).some(n => String(n.id) === String(row.id))) S.notes = [row].concat(S.notes || []);
     _recSig = notesSignature();
     if (S.screen === 'recados') renderRecados({ fromPoll: true });
+    if (S.screen === 'hoje') renderHoje();
   } catch (e) { /* conquista é bônus: nunca quebra o treino */ }
 }
 
@@ -4713,6 +5265,7 @@ function firstUnseenNote() {
   return sortedNotes().reverse().find(n => String(n.from_user_id) !== myId() && !seen.has(String(n.id)));
 }
 function noteBanner() {
+  if (recMeta().muted) return ''; // silenciado: sem banner pra você
   const rec = firstUnseenNote();
   if (!rec) return '';
   const v = noteView(rec);

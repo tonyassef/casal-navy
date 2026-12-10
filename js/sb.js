@@ -200,6 +200,6 @@ const SB = {
     return this._rest('POST', table, '?on_conflict=' + encodeURIComponent(onConflict), row,
       'return=representation,resolution=merge-duplicates');
   },
-  upd(table, query, patch) { return this._rest('PATCH', table, query, patch); },
+  upd(table, query, patch) { return this._rest('PATCH', table, query, patch, 'return=representation'); },
   del(table, query) { return this._rest('DELETE', table, query); },
 };

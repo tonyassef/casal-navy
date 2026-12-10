@@ -175,6 +175,18 @@
     return winHuman(d) + '\n' + marker(meta);
   }
 
+  // ---------- linha discreta de conquista (v105) ----------
+  // A conquista mora no Mural; no Chat fica só esta linha discreta.
+  function winLineHuman(d) {
+    d = d || {};
+    var line = '🏆 ' + (d.title || 'Conquista') + (d.label ? ' — ' + d.label : '');
+    return line + ' · foi pro Mural 📌';
+  }
+  function encodeWinLine(d) {
+    d = d || {};
+    return winLineHuman(d) + '\n' + marker({ k: 'winline', key: d.key || null, d: d.d || null });
+  }
+
   // ---------- leitura de um recado ----------
   function parseNote(n) {
     var msg = String((n && n.message) || '');
@@ -191,6 +203,9 @@
     }
     if (meta.k === 'win') {
       return { kind: 'win', text: msg.replace(MARKER, '').trim(), meta: meta };
+    }
+    if (meta.k === 'winline') {
+      return { kind: 'winline', text: msg.replace(MARKER, '').trim(), meta: meta };
     }
     return { kind: 'plain', text: msg.replace(MARKER, '').trim(), meta: meta };
   }
@@ -266,6 +281,7 @@
     encodeSealed: encodeSealed, sealedState: sealedState,
     fallbackFor: fallbackFor, triggerLabel: triggerLabel, fmtDateTime: fmtDateTime,
     encodeWin: encodeWin, winHuman: winHuman,
+    encodeWinLine: encodeWinLine, winLineHuman: winLineHuman,
     parseNote: parseNote,
     mediaPlaceholder: mediaPlaceholder, isMediaPlaceholder: isMediaPlaceholder,
     thumbPath: thumbPath,

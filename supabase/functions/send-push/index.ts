@@ -159,6 +159,17 @@ serve(async (req) => {
     }
     if (!targetIds.size) return json({ skipped: "no-recipient", toName });
 
+    // Silenciar recados (v108): quem silenciou (profiles.meta.recados.muted)
+    // não recebe push de recado. Preferência pessoal, o outro não é avisado.
+    {
+      const { data: profs } = await supabase
+        .from("profiles").select("id,meta").in("id", [...targetIds]);
+      (profs || []).forEach((p: { id: string; meta?: { recados?: { muted?: boolean } } }) => {
+        if (p.meta?.recados?.muted) targetIds.delete(p.id);
+      });
+      if (!targetIds.size) return json({ skipped: "muted" });
+    }
+
     const isReply = !!rec.parent_id;
     const clean = (s: string, fb: string) => {
       const t = String(s || "").trim();
@@ -167,7 +178,7 @@ serve(async (req) => {
     const title = clean(
       kind === "sealed"
         ? `🔒 Recado lacrado de ${fromName}`
-        : kind === "win"
+        : kind === "win" || kind === "winline"
         ? `🏆 Conquista de ${fromName}`
         : isReply
         ? `↩️ ${fromName} respondeu seu recado`
