@@ -605,10 +605,7 @@ function openExercise(i) {
     </div>`;
 
   const loadHtml = partner ? `
-    <div class="row2">
-      <div><label class="lbl">Séries</label><input id="m-sets" value="${esc(st.sets || ex.sets || '')}"></div>
-      <div><label class="lbl">Descanso (seg)</label><input id="m-rest" type="number" value="${esc(st.rest || ex.rest || 180)}"></div>
-    </div>
+    <div><label class="lbl">Séries</label><input id="m-sets" value="${esc(st.sets || ex.sets || '')}"></div>
     <div class="row2">
       <div><label class="lbl">Reps (padrão)</label><input id="m-reps" value="${esc(st.reps || ex.reps || '')}"></div>
       <div><label class="lbl">Técnica</label><input id="m-tech" value="${esc(st.technique || ex.technique || '')}"></div>
@@ -621,10 +618,7 @@ function openExercise(i) {
       <div><label class="lbl">Séries</label><input id="m-sets" value="${esc(st.sets || ex.sets || '')}"></div>
       <div><label class="lbl">Reps (padrão)</label><input id="m-reps" value="${esc(st.reps || ex.reps || '')}"></div>
     </div>
-    <div class="row2">
-      <div><label class="lbl">Técnica</label><input id="m-tech" value="${esc(st.technique || ex.technique || '')}"></div>
-      <div><label class="lbl">Descanso (seg)</label><input id="m-rest" type="number" value="${esc(st.rest || ex.rest || 180)}"></div>
-    </div>
+    <div><label class="lbl">Técnica</label><input id="m-tech" value="${esc(st.technique || ex.technique || '')}"></div>
     <label class="lbl">Séries — peso e reps por série</label>
     ${rowsHtml}`;
 
@@ -648,7 +642,16 @@ function openExercise(i) {
     </div>` : `<div class="kv"><span>Plano A</span><b>${esc(ex.nameA)}</b></div>`}
     ${loadHtml}
     ${prefilled ? '<div class="sub" style="color:var(--gold)">↩ puxei o peso e as observações do seu último treino deste plano — ajusta se precisar 💪</div>' : ''}
-    <button class="btn" id="m-timer">⏱ Descansar</button>
+    <div class="rest-korpus">
+      <div class="rest-caps">⏱ Descanso (segundos)</div>
+      <div class="rest-row">
+        <button type="button" class="rest-btn rest-step" id="m-rest-minus" title="Tirar 10 segundos">−10</button>
+        <span class="rest-num" id="m-rest-num">${esc(parseInt(st.rest || ex.rest, 10) || 180)}</span>
+        <button type="button" class="rest-btn rest-step" id="m-rest-plus" title="Adicionar 10 segundos">+10</button>
+      </div>
+      <input id="m-rest" type="hidden" value="${esc(st.rest || ex.rest || 180)}">
+    </div>
+    <button class="btn rest-start" id="m-timer">⏱ Descanso</button>
     <label class="lbl">Observações</label>
     <textarea id="m-notes" rows="2" placeholder="ex: dor no ombro, máquina ocupada...">${esc(st.notes)}</textarea>
     <button class="btn primary" id="m-save">Salvar exercício</button>
@@ -738,6 +741,17 @@ function openExercise(i) {
   $$('#modal-card input, #modal-card textarea').forEach(el => {
     el.addEventListener('input', () => { readFields(); S.draft.entries[i] = st; saveDraft(); });
   });
+  // pílula KORPUS do descanso: −10/+10 ajusta os segundos configurados
+  // (o #m-rest oculto guarda o valor; readFields/auto-save seguem iguais)
+  const paintRestNum = () => { const n = $('#m-rest-num'); if (n) n.textContent = parseInt($('#m-rest').value, 10) || 180; };
+  const stepRest = d => {
+    const inp = $('#m-rest'); if (!inp) return;
+    inp.value = Math.max(10, (parseInt(inp.value, 10) || 180) + d);
+    paintRestNum();
+    inp.dispatchEvent(new Event('input', { bubbles: true })); // auto-save lê o valor novo
+  };
+  $('#m-rest-minus').addEventListener('click', () => stepRest(-10));
+  $('#m-rest-plus').addEventListener('click', () => stepRest(10));
   $('#m-timer').addEventListener('click', () => {
     readFields();
     S.draft.entries[i] = st; saveDraft(); closeModal();
@@ -760,10 +774,14 @@ function openExercise(i) {
    mesmo com o app minimizado ou se a página recarregar. */
 let restTimer = null;
 const REST_KEY = 'cn_rest_timer';
-function restLeft() { return restTimer ? Math.max(0, Math.ceil((restTimer.endAt - Date.now()) / 1000)) : 0; }
+function restLeft() {
+  if (!restTimer) return 0;
+  const ms = restTimer.paused ? restTimer.leftMs : restTimer.endAt - Date.now();
+  return Math.max(0, Math.ceil(ms / 1000));
+}
 function persistRest() {
   try {
-    if (restTimer) localStorage.setItem(REST_KEY, JSON.stringify({ endAt: restTimer.endAt, total: restTimer.total, label: restTimer.label }));
+    if (restTimer) localStorage.setItem(REST_KEY, JSON.stringify({ endAt: restTimer.endAt, total: restTimer.total, label: restTimer.label, paused: !!restTimer.paused, leftMs: restTimer.paused ? restTimer.leftMs : null }));
     else localStorage.removeItem(REST_KEY);
   } catch (e) {}
 }
@@ -771,9 +789,10 @@ function startRestTimer(secs, label) {
   secs = Math.max(5, parseInt(secs, 10) || 180);
   stopRestTimer();
   const bar = $('#restbar'); if (!bar) return;
-  restTimer = { endAt: Date.now() + secs * 1000, total: secs, label: label || 'Descanso', int: null };
+  restTimer = { endAt: Date.now() + secs * 1000, total: secs, label: label || 'Descanso', int: null, paused: false, leftMs: null };
   persistRest();
   bar.classList.remove('hidden');
+  clampRestPos();
   paintRest();
   restTimer.int = setInterval(restTick, 250);
   if (!isiPhone()) pipWarmup(); // iPhone usa a tela de bloqueio, não o PiP
@@ -800,10 +819,12 @@ function paintRest() {
   const r = restTimer; if (!r) return;
   const left = restLeft();
   const t = $('#rest-time'); if (t) t.textContent = fmtT(left);
-  const lb = $('#rest-label'); if (lb) lb.textContent = (isiPhone() && lockOn ? '🔒 ' : '⏱ ') + r.label;
+  const lb = $('#rest-label'); if (lb) lb.textContent = (isiPhone() && lockOn ? '🔒 ' : '') + r.label;
+  const tg = $('#rest-toggle'); if (tg) tg.textContent = r.paused ? '▶ Continuar' : '⏸ Pausar';
+  const bar = $('#restbar'); if (bar) bar.classList.toggle('paused', !!r.paused);
   const fg = $('#rest-fg'); if (fg) fg.style.width = (100 * left / r.total) + '%';
   if (pipOn) drawPip(false);
-  lockTimerPaint(); // atualiza a contagem na tela de bloqueio / mídia
+  if (!r.paused) lockTimerPaint(); // atualiza a contagem na tela de bloqueio / mídia
 }
 function stopRestTimer(keepPip) {
   if (restTimer && restTimer.int) clearInterval(restTimer.int);
@@ -813,12 +834,41 @@ function stopRestTimer(keepPip) {
   if (!keepPip) unfloatTimer();
   if (!lockEnding) lockTimerStop(); // parada manual: limpa a tela de bloqueio
 }
+// botão largo da pílula KORPUS: pausar congela a contagem, continuar retoma
+function toggleRestTimer() {
+  if (!restTimer) return;
+  if (restTimer.paused) {
+    restTimer.paused = false;
+    restTimer.endAt = Date.now() + restTimer.leftMs;
+    restTimer.leftMs = null;
+    persistRest(); paintRest();
+    restTimer.int = setInterval(restTick, 250);
+    if (!isiPhone()) pipWarmup();
+    lockTimerStart(); // volta tela de bloqueio / mídia
+  } else {
+    restTimer.leftMs = Math.max(0, restTimer.endAt - Date.now());
+    restTimer.paused = true;
+    if (restTimer.int) clearInterval(restTimer.int);
+    restTimer.int = null;
+    persistRest(); paintRest();
+    if (pipOn) drawPip(false);
+    lockTimerStop(); // pausado: limpa tela de bloqueio / mídia até continuar
+  }
+}
 // se o app foi minimizado/fechado no meio do descanso, restaura o timer ao voltar
 function resumeRestTimer() {
   if (restTimer) { paintRest(); return; }
   try {
     const raw = localStorage.getItem(REST_KEY); if (!raw) return;
     const s = JSON.parse(raw);
+    if (s.paused) { // descanso pausado quando o app fechou: volta pausado, sem contar
+      const bar = $('#restbar'); if (!bar) return;
+      restTimer = { endAt: Date.now() + (s.leftMs || 0), total: s.total || Math.ceil((s.leftMs || 0) / 1000) || 1, label: s.label || 'Descanso', int: null, paused: true, leftMs: s.leftMs || 0 };
+      bar.classList.remove('hidden');
+      clampRestPos();
+      paintRest();
+      return;
+    }
     const left = Math.ceil((s.endAt - Date.now()) / 1000);
     if (left <= 0) {
       localStorage.removeItem(REST_KEY);
@@ -831,8 +881,9 @@ function resumeRestTimer() {
       return;
     }
     const bar = $('#restbar'); if (!bar) return;
-    restTimer = { endAt: s.endAt, total: s.total || left, label: s.label || 'Descanso', int: null };
+    restTimer = { endAt: s.endAt, total: s.total || left, label: s.label || 'Descanso', int: null, paused: false, leftMs: null };
     bar.classList.remove('hidden');
+    clampRestPos();
     paintRest();
     restTimer.int = setInterval(restTick, 250);
   } catch (e) {}
@@ -1079,6 +1130,13 @@ function iphoneNativeTimer() {
   } catch (e) { toast('Crie o atalho DescansoCasalNavy no app Atalhos 📲'); }
 }
 
+// a pílula KORPUS é maior que a antiga: posição salva nunca nasce fora da tela
+function clampRestPos() {
+  const bar = $('#restbar'); if (!bar || !bar.style.left) return;
+  const r = bar.getBoundingClientRect(); if (!r.width) return;
+  bar.style.left = Math.min(Math.max(4, r.left), Math.max(4, window.innerWidth - r.width - 4)) + 'px';
+  bar.style.top = Math.min(Math.max(4, r.top), Math.max(4, window.innerHeight - r.height - 4)) + 'px';
+}
 /* pílula arrastável: dá pra mover o timer pra qualquer canto da tela */
 function initRestDrag() {
   const bar = $('#restbar'), pill = $('#rest-pill');
@@ -1091,7 +1149,7 @@ function initRestDrag() {
     if (p && p.x) { bar.style.left = p.x; bar.style.top = p.y; bar.style.right = 'auto'; bar.style.bottom = 'auto'; }
   } catch (e) {}
   pill.addEventListener('pointerdown', e => {
-    if (e.target.closest('.rest-btn')) return;
+    if (e.target.closest('button')) return;
     e.preventDefault();
     const r = bar.getBoundingClientRect();
     const sx = e.clientX, sy = e.clientY, bx = r.left, by = r.top;
@@ -3247,19 +3305,24 @@ document.addEventListener('DOMContentLoaded', boot);
 /* botoes do timer de descanso flutuante */
 document.addEventListener('click', e => {
   if (e.target && e.target.id === 'rest-minus' && restTimer) {
-    // −30s: FUNÇÃO NOVA (decisão do Antonio, 2026-12-03 — app e
-    // web juntos, pra manter o pareamento). Tira do fim com
-    // PISO 0 (o que resta nunca fica negativo; zerou, o próximo
-    // tique encerra com bip/vibração/toast) e o total acompanha
-    // — a mesma matemática do restAdjustMath do app.
-    restTimer.endAt -= 30000;
-    if (restTimer.endAt < Date.now()) restTimer.endAt = Date.now();
-    restTimer.total = Math.max(restTimer.total - 30, restLeft(), 1);
+    // −10s: passo da pílula KORPUS (ordem do Antonio, COD-03 — o iOS
+    // espelha na COD-04; substitui o passo de 30s de 2026-12-03).
+    // Tira do fim com PISO 0 (o que resta nunca fica negativo; zerou,
+    // o próximo tique encerra com bip/vibração/toast) e o total acompanha.
+    if (restTimer.paused) restTimer.leftMs = Math.max(0, restTimer.leftMs - 10000);
+    else {
+      restTimer.endAt -= 10000;
+      if (restTimer.endAt < Date.now()) restTimer.endAt = Date.now();
+    }
+    restTimer.total = Math.max(restTimer.total - 10, restLeft(), 1);
     persistRest(); paintRest();
   }
   if (e.target && e.target.id === 'rest-plus' && restTimer) {
-    restTimer.endAt += 30000; restTimer.total += 30; persistRest(); paintRest();
+    if (restTimer.paused) restTimer.leftMs += 10000;
+    else restTimer.endAt += 10000;
+    restTimer.total += 10; persistRest(); paintRest();
   }
+  if (e.target && e.target.id === 'rest-toggle') toggleRestTimer();
   if (e.target && e.target.id === 'rest-float') {
     if (isiPhone()) iphoneNativeTimer();
     else floatTimer();

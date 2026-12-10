@@ -114,14 +114,21 @@
   </nav>
 </div>
 
-<!-- timer de descanso: pílula flutuante arrastável -->
+<!-- timer de descanso: pílula flutuante arrastável, layout KORPUS nas cores do Navy (COD-03) -->
 <div id="restbar" class="restbar hidden">
   <div class="rest-pill" id="rest-pill">
-    <span id="rest-label" class="rest-label">⏱ Descanso</span>
-    <span id="rest-time">3:00</span>
-    <button class="rest-btn" id="rest-plus">+30s</button>
-    <button class="rest-btn" id="rest-float" title="Flutuar fora do app">🪟</button>
-    <button class="rest-btn" id="rest-stop">✕</button>
+    <div class="rest-head">
+      <button class="rest-btn rest-icon" id="rest-float" title="Flutuar fora do app">🪟</button>
+      <span class="rest-caps">⏱ Descanso (segundos)</span>
+      <button class="rest-btn rest-icon" id="rest-stop" title="Encerrar descanso">✕</button>
+    </div>
+    <div id="rest-label" class="rest-label">Descanso</div>
+    <div class="rest-row">
+      <button class="rest-btn rest-step" id="rest-minus" title="Tirar 10 segundos">−10</button>
+      <span id="rest-time">3:00</span>
+      <button class="rest-btn rest-step" id="rest-plus" title="Adicionar 10 segundos">+10</button>
+    </div>
+    <button class="rest-btn rest-wide" id="rest-toggle">⏸ Pausar</button>
   </div>
   <div class="rest-track"><div id="rest-fg"></div></div>
 </div>
