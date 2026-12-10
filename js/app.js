@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v108'; // exibida na tela Conta
+const APP_VERSION = 'v109'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -268,6 +268,9 @@ async function boot() {
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) { try { reg.update(); } catch (e) {} }
       });
+      // PWA do iPhone volta da memória sem "abrir" de novo:
+      // pageshow cobre esse retorno e força a checagem também
+      window.addEventListener('pageshow', () => { try { reg.update(); } catch (e) {} });
       S.swReg = reg;
     }).catch(()=>{});
     // quando uma versão nova do app assumir, recarrega sozinho pra já rodar o código novo

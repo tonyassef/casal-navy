@@ -101,7 +101,7 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
 /* modal */
 .modal{position:fixed;inset:0;background:rgba(16,50,78,.45);z-index:50;display:flex;
   align-items:flex-end;justify-content:center;padding:0;}
-.modal-card{background:var(--surface);border-radius:18px 18px 0 0;width:100%;max-width:560px;
+.modal-card{background:var(--surface);border-radius:18px 18px 0 0;width:100%;max-width:min(560px,100vw);
   max-height:92vh;overflow-y:auto;padding:18px 16px calc(20px + env(safe-area-inset-bottom));}
 .modal-card h3{margin:0 0 4px;font-size:19px;}
 /* calculadora de anilhas do editor (COD-07) — pele do PlatesPanel
@@ -148,7 +148,7 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
 .kv span:first-child{color:var(--muted);}
 
 /* tabbar */
-#tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;
+#tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:min(560px,100vw);
   height:calc(var(--tabbar-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
   background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);
   display:flex;z-index:10;}
@@ -158,7 +158,7 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
    fora da tela (bug do vídeo da Eliza, v102). */
 #tabbar button{flex:1 1 0;min-width:0;padding:0 1px;border:0;background:transparent;color:var(--muted);font-size:18px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;}
-#tabbar button span:last-child{font-size:9px;letter-spacing:-.2px;white-space:nowrap;max-width:100%;}
+#tabbar button span:last-child{font-size:9px;letter-spacing:-.2px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;}
 #tabbar button.active{color:var(--accent-d);font-weight:700;}
 /* COD-01: aba ativa estilo KORPUS nas cores do Navy — disco elevado 3D.
    A caixa do glifo é fixa (32x32, 40x40 em tela larga) nos dois estados: só transform/opacidade
@@ -714,7 +714,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--navy);}
 .chat-win-share{min-height:48px;border:1px solid #061c33;border-radius:999px;padding:8px 16px;cursor:pointer;
   background:linear-gradient(180deg,#ffd35c,var(--gold-l));color:var(--navy);font-weight:800;font-size:13.5px;}
 /* compositor fixo acima da tabbar */
-.chat-composer{position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:560px;
+.chat-composer{position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:min(560px,100vw);
   bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom));z-index:9;
   background:rgba(255,255,255,.97);border-top:1.5px solid var(--navy);
   padding:8px 10px 10px;box-shadow:0 -4px 18px rgba(11,42,74,.14);}
@@ -846,7 +846,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--navy);}
   box-shadow:0 4px 12px rgba(11,42,74,.40),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -2px 4px rgba(0,0,0,.35);
   text-shadow:0 1px 1px rgba(0,0,0,.5);}
 #screen-recados .content.has-footer{padding-bottom:128px;}
-.rec-footer{position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:560px;
+.rec-footer{position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:min(560px,100vw);
   bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom));z-index:9;
   background:rgba(255,255,255,.97);border-top:1.5px solid var(--navy);
   padding:10px;box-shadow:0 -4px 18px rgba(11,42,74,.14);}
