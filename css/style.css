@@ -123,7 +123,28 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
 #tabbar button{flex:1;border:0;background:transparent;color:var(--muted);font-size:20px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;}
 #tabbar button span{font-size:11px;}
-#tabbar button.active{color:var(--accent);}
+#tabbar button.active{color:var(--accent-d);font-weight:700;}
+/* COD-01: aba ativa estilo KORPUS nas cores do Navy — disco elevado 3D.
+   A caixa do glifo é fixa (40x40) nos dois estados: só transform/opacidade
+   animam, então nada acima da barra se mexe. O disco transborda pra cima
+   da barra (overflow visível, sem corte). */
+#tabbar .tab-ic{position:relative;z-index:0;display:grid;place-items:center;
+  width:40px;height:40px;font-size:20px;line-height:1;opacity:.65;
+  transition:transform .2s ease,opacity .2s ease;}
+#tabbar .tab-ic::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;
+  background:linear-gradient(135deg,var(--accent),var(--accent-d));
+  box-shadow:0 6px 14px rgba(27,124,187,.35),inset 0 1px 0 rgba(255,255,255,.35);
+  opacity:0;transition:opacity .2s ease;}
+#tabbar .tab-ic::after{content:"";position:absolute;inset:-7px;z-index:-2;border-radius:50%;
+  background:radial-gradient(circle,rgba(47,159,224,.34),rgba(47,159,224,.12) 60%,transparent 70%);
+  opacity:0;transition:opacity .2s ease;}
+#tabbar button.active .tab-ic{opacity:1;transform:translateY(-5px) scale(1.18);
+  filter:drop-shadow(0 1px 1px rgba(16,50,78,.35));}
+#tabbar button.active .tab-ic::before,
+#tabbar button.active .tab-ic::after{opacity:1;}
+@media (prefers-reduced-motion:reduce){
+  #tabbar .tab-ic,#tabbar .tab-ic::before,#tabbar .tab-ic::after{transition:none;}
+}
 
 /* historico */
 .log-item{background:var(--card);border:1px solid var(--line);border-radius:12px;
