@@ -150,16 +150,20 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
   height:calc(var(--tabbar-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
   background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);
   display:flex;z-index:10;}
-#tabbar button{flex:1;border:0;background:transparent;color:var(--muted);font-size:20px;
+/* 9 abas cabem em ~344px (Fold fechado) e ~390px (iPhone):
+   flex-basis 0 + min-width:0 força cada aba a 1/9 da largura —
+   sem isso o min-content do rótulo/ícone empurrava a Conta pra
+   fora da tela (bug do vídeo da Eliza, v102). */
+#tabbar button{flex:1 1 0;min-width:0;padding:0 1px;border:0;background:transparent;color:var(--muted);font-size:18px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;}
-#tabbar button span{font-size:11px;}
+#tabbar button span:last-child{font-size:9px;letter-spacing:-.2px;white-space:nowrap;max-width:100%;}
 #tabbar button.active{color:var(--accent-d);font-weight:700;}
 /* COD-01: aba ativa estilo KORPUS nas cores do Navy — disco elevado 3D.
-   A caixa do glifo é fixa (40x40) nos dois estados: só transform/opacidade
+   A caixa do glifo é fixa (32x32, 40x40 em tela larga) nos dois estados: só transform/opacidade
    animam, então nada acima da barra se mexe. O disco transborda pra cima
    da barra (overflow visível, sem corte). */
 #tabbar .tab-ic{position:relative;z-index:0;display:grid;place-items:center;
-  width:40px;height:40px;font-size:20px;line-height:1;opacity:.72;
+  width:32px;height:32px;font-size:18px;line-height:1;opacity:.72;
   transition:transform .2s ease,opacity .2s ease;}
 #tabbar .tab-ic::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;
   background:linear-gradient(135deg,var(--accent),var(--accent-d));
@@ -168,12 +172,17 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
 #tabbar .tab-ic::after{content:"";position:absolute;inset:-7px;z-index:-2;border-radius:50%;
   background:radial-gradient(circle,rgba(47,159,224,.34),rgba(47,159,224,.12) 60%,transparent 70%);
   opacity:0;transition:opacity .2s ease;}
-#tabbar button.active .tab-ic{opacity:1;transform:translateY(-5px) scale(1.18);
+#tabbar button.active .tab-ic{opacity:1;transform:translateY(-4px) scale(1.15);
   filter:drop-shadow(0 1px 1px rgba(16,50,78,.35));}
 #tabbar button.active .tab-ic::before,
 #tabbar button.active .tab-ic::after{opacity:1;}
 @media (prefers-reduced-motion:reduce){
   #tabbar .tab-ic,#tabbar .tab-ic::before,#tabbar .tab-ic::after{transition:none;}
+}
+/* tela larga: volta o tamanho cheio (disco 40, rótulo 11) */
+@media (min-width:480px){
+  #tabbar button span:last-child{font-size:11px;letter-spacing:0;}
+  #tabbar .tab-ic{width:40px;height:40px;font-size:20px;}
 }
 
 /* historico */
