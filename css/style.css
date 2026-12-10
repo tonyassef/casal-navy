@@ -34,6 +34,14 @@ body::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
 /* barra de descanso ativa: respiro extra pro fim da tela não ficar atrás dela */
 body.rest-on .screen{padding-bottom:calc(var(--tabbar-h) + var(--restbar-h) + 24px);}
 body.rest-on.rest-mini .screen{padding-bottom:calc(var(--tabbar-h) + var(--restbar-mini-h) + 24px);}
+/* v116 (print do dono 10/12): o respiro acima só valia pra .screen —
+   o editor de exercício é um modal (z50) e a barra (z60, acima da
+   tabbar) caía POR CIMA do Salvar/Voltar, fundida no Voltar, sem
+   rolagem que alcançasse. Mesmo respiro no cartão do modal: rolando
+   até o fim, Salvar/Voltar param ACIMA da barra, clicáveis. Vale
+   pros dois editores (academia e Navy), que usam o mesmo modal. */
+body.rest-on .modal-card{padding-bottom:calc(var(--tabbar-h) + var(--restbar-h) + 24px + env(safe-area-inset-bottom));}
+body.rest-on.rest-mini .modal-card{padding-bottom:calc(var(--tabbar-h) + var(--restbar-mini-h) + 24px + env(safe-area-inset-bottom));}
 .content{padding:14px 14px 0;}
 .hidden{display:none!important;}
 
@@ -309,8 +317,8 @@ canvas.chart{width:100%;height:220px;background:var(--surface);border:1px solid 
   bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom));z-index:60;
   width:100%;max-width:560px;
   background:linear-gradient(180deg,#1d4e7e,#0b2a4a 55%,#081f3d);
-  border-top:1.5px solid #c9a227;border-radius:18px 18px 0 0;
-  box-shadow:0 -10px 28px rgba(4,22,37,.5),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -4px 8px rgba(0,0,0,.45);
+  border-top:1.5px solid #c9a227;border-bottom:1.5px solid #c9a227;border-radius:18px 18px 0 0;
+  box-shadow:0 -10px 28px rgba(4,22,37,.5),0 12px 24px rgba(4,22,37,.45),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -4px 8px rgba(0,0,0,.45);
   overflow:hidden;color:#f2b632;
   user-select:none;-webkit-user-select:none;}
 .rest-pill{padding:10px 16px 12px;}
@@ -329,6 +337,9 @@ canvas.chart{width:100%;height:220px;background:var(--surface);border:1px solid 
   box-shadow:0 4px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -3px 6px rgba(0,0,0,.4);}
 .rest-btn:active{background:linear-gradient(180deg,#123a63,#081f3d);transform:translateY(1px);}
 .rest-icon{width:32px;height:32px;padding:0;font-size:13px;line-height:1;flex:none;}
+/* v116: flutuar/PiP com rótulo escrito — o dono não sabia o que era
+   o quadradinho 🪟 sozinho no canto da barra (print 10/12) */
+.rest-float-btn{flex:none;padding:7px 10px;font-size:11px;line-height:1;white-space:nowrap;}
 .rest-step{padding:10px 18px;font-size:16px;flex:none;}
 .rest-wide{display:block;width:100%;border:1px solid #c9a227;padding:13px;font-size:16px;
   font-weight:800;color:#231600;cursor:pointer;

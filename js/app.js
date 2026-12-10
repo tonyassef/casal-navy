@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v115'; // exibida na tela Conta
+const APP_VERSION = 'v116'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -2277,7 +2277,7 @@ function iphoneNativeTimer() {
 function initRestBar() {
   try { localStorage.removeItem('cn_rest_pos'); } catch (e) {}
   // no iPhone o botão vira o timer nativo (via Atalhos)
-  if (isiPhone()) { const fb = $('#rest-float'); if (fb) { fb.textContent = '⏱'; fb.title = 'Timer nativo do iPhone'; } }
+  if (isiPhone()) { const fb = $('#rest-float'); if (fb) { fb.textContent = '⏱ Timer'; fb.title = 'Usar o timer nativo do iPhone'; fb.setAttribute('aria-label', 'Usar o timer nativo do iPhone'); } }
 }
 function fmtT(s){ return pad(Math.floor(s/60)) + ':' + pad(s%60); }
 function beep(){
@@ -5475,7 +5475,7 @@ function renderConta() {
     2️⃣ Adicione a ação <b>“Iniciar Timer”</b> (do app Relógio)<br>
     3️⃣ Toque na <b>duração</b> → escolha <b>Entrada do Atalho</b><br>
     4️⃣ Toque no nome no topo e chame de <b>DescansoCasalNavy</b> → OK</div>
-    <div class="sub">Depois é só tocar no <b>⏱</b> da pílula do descanso. ✅</div></div>`;
+    <div class="sub">Depois é só tocar no botão <b>⏱ Timer</b> da barra do descanso. ✅</div></div>`;
 
   h += `<button class="btn danger" id="c-logout">Sair da conta</button>`;
   h += `<div class="sub" style="text-align:center;margin-top:10px" id="app-ver">versão do app: ${APP_VERSION} — <span style="text-decoration:underline">toque para verificar atualização</span></div>`;
