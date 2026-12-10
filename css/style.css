@@ -449,23 +449,40 @@ input:focus,select:focus,textarea:focus{border-color:var(--navy);}
 #hoje-navy-card h3{color:var(--gold-l);}
 #hoje-navy-card p,#hoje-navy-card .sub{color:#d7e7f7;}
 #hoje-navy-card b{color:#fff;}
-/* mapa anatômico (Plano + recuperação no Hoje) */
-.mmap-wrap{display:flex;gap:8px;align-items:flex-start;}
-.mmap-svg{flex:1;min-width:0;max-width:300px;margin:0 auto;display:block;}
-.mmap-side{flex:1;min-width:120px;}
+/* mapa anatômico: o MESMO boneco do KORPUS (assets body2_*,
+   tingido em canvas) + quadro de recuperação com anéis de %,
+   nas cores do Navy — fundo claro, bordas marinho, dourado */
+.bodyfigs{display:flex;justify-content:center;gap:10px;margin:6px 0 2px;}
+.bodyfig{margin:0;text-align:center;flex:0 1 168px;min-width:0;}
+.bodyfig figcaption{font-size:13px;font-weight:700;color:var(--navy);margin-bottom:2px;}
+.bodyfig-img{display:block;width:100%;aspect-ratio:800/1422;opacity:0;transition:opacity .25s ease;}
+.bodyfig-img.on{opacity:1;}
 .mmap-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;}
 .mmap-chip{border:1.5px solid var(--navy);background:#fff;color:var(--navy);
   border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;cursor:pointer;}
 .mmap-chip.on{background:linear-gradient(180deg,#1d4e7e,var(--navy));color:var(--gold-l);
   box-shadow:0 3px 8px rgba(11,42,74,.35),inset 0 1px 0 rgba(255,255,255,.35);}
 .mmap-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12.5px;color:var(--muted);margin-top:6px;}
-.mmap-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid rgba(11,42,74,.4);}
-.rec-row{display:flex;justify-content:space-between;align-items:center;gap:8px;
-  padding:5px 0;border-bottom:1px solid #dceefb;font-size:13.5px;}
-.rec-row:last-child{border-bottom:0;}
-.rec-pill{flex:none;font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px;color:#fff;}
-.rec-pill.fat{background:var(--muscle-fatigued);}
-.rec-pill.rec{background:var(--muscle-recovering);color:#231600;}
-.rec-pill.rdy{background:var(--muscle-ready);}
-@media (max-width:380px){.mmap-wrap{flex-direction:column;align-items:stretch;}
-  .mmap-svg{max-width:260px;}}
+.mmap-legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px;vertical-align:-1px;border:1px solid rgba(11,42,74,.4);}
+.rec-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+.rec-head h3{margin:0;}
+.rec-head .sub{margin:0;white-space:nowrap;}
+.rec-counts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 16px;
+  font-size:13px;font-weight:700;color:var(--navy);margin:8px 0 10px;}
+.rec-counts i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;
+  vertical-align:-1px;border:1px solid rgba(11,42,74,.35);}
+.rec-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.rec-muscle{border:1.5px solid var(--gold);border-radius:14px;background:#fff;
+  padding:10px 4px 8px;text-align:center;box-shadow:0 2px 8px rgba(11,42,74,.08);}
+.rec-muscle.fat{border-color:rgba(255,45,65,.65);}
+.rec-muscle.rdy{border-color:rgba(34,197,94,.55);}
+.rec-ring-wrap{position:relative;width:64px;height:64px;margin:0 auto 4px;}
+.rec-ring{width:64px;height:64px;transform:rotate(-90deg);}
+.rec-ring circle{fill:none;stroke-width:6;stroke-linecap:round;}
+.rec-ring-track{stroke:#dceefb;}
+.rec-pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:14px;font-weight:800;color:var(--navy);}
+.rec-muscle b{display:block;font-size:13.5px;color:var(--navy);line-height:1.15;}
+.rec-muscle small{color:var(--muted);font-size:12px;}
+@media (max-width:380px){.bodyfig{flex-basis:150px;}
+  .rec-grid{gap:6px;}.rec-muscle b{font-size:12.5px;}}

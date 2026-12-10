@@ -466,11 +466,27 @@ function latestTodayLog() {
 function advanceRotation() {}
 
 
-/* ===== MAPA ANATÔMICO (redesign 10/12/2026) =====
-   SVG próprio frente/costas nas cores do Navy; quem chama decide a
-   cor de cada grupo (Plano: vermelho = músculo do dia; Hoje:
-   vermelho/amarelo/verde = recuperação). */
-const MMAP_GROUPS = ['Peito','Ombro','Bíceps','Tríceps','Costas','Quadríceps','Posterior','Glúteo','Panturrilha'];
+/* ===== MAPA ANATÔMICO — O MESMO BONECO DO KORPUS =====
+   Assets body2_* copiados do KORPUS (assets/body do fonte-c38):
+   figura-base + mapa de grupos por cor exata, frente/costas
+   800×1422. O tingimento é o porte em canvas dos shaders do
+   IronCardRenderer: FIGURE_TINTED_SKSL (recuperação — cor da
+   régua progressRgbAt sombreada pela luminância da arte, calha
+   escura entre músculos) e FIGURE_SKSL (músculo do dia aceso
+   em vermelho sombreado). Grupo sem tint / fora de grupo =
+   base com alfa = luminância×0,88 (o cinza da arte). */
+const BODY2_GROUP_COLORS = [
+  [255,0,0],[0,255,0],[0,0,255],[255,255,0],[255,0,255],[0,255,255],
+  [255,128,0],[128,0,255],[0,128,255],[255,0,128],[128,255,0],
+];
+const BODY2_GROUP_NAMES = ['Peito','Ombros','Bíceps','Tríceps','Antebraço','Abdômen','Costas','Quadríceps','Posterior','Glúteos','Panturrilha'];
+const BODY2_BY_RGB = {};
+BODY2_GROUP_COLORS.forEach((c, i) => { BODY2_BY_RGB[(c[0] << 16) | (c[1] << 8) | c[2]] = i; });
+/* grupos do Casal Navy -> nome na figura do KORPUS */
+const FIG_NAME = { 'Ombro': 'Ombros', 'Glúteo': 'Glúteos' };
+const figName = g => FIG_NAME[g] || g;
+const MMAP_GROUPS = ['Costas','Bíceps','Tríceps','Quadríceps','Glúteo','Peito','Ombro','Abdômen','Posterior','Panturrilha'];
+const MMAP_LABEL = { 'Ombro': 'Ombros', 'Glúteo': 'Glúteos' };
 function mmapExpand(groups) {
   const out = new Set();
   (groups || []).forEach(g => {
@@ -479,50 +495,31 @@ function mmapExpand(groups) {
   });
   return [...out];
 }
-function muscleMapSVG(colorOf) {
-  const c = g => colorOf(g) || '#bcd9f7';
-  const m = (g, shape) => shape.replace('FILL', c(g));
-  const body = cx => `
-    <circle cx="${cx}" cy="22" r="13" fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>
-    <path d="M${cx-20} 44 Q${cx} 36 ${cx+20} 44 L${cx+16} 108 Q${cx} 116 ${cx-16} 108 Z"
-      fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>
-    <path d="M${cx-20} 46 L${cx-34} 104 Q${cx-35} 112 ${cx-28} 112 Q${cx-22} 112 ${cx-20} 104 L${cx-14} 58 Z"
-      fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>
-    <path d="M${cx+20} 46 L${cx+34} 104 Q${cx+35} 112 ${cx+28} 112 Q${cx+22} 112 ${cx+20} 104 L${cx+14} 58 Z"
-      fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>
-    <path d="M${cx-16} 108 L${cx-13} 168 L${cx-11} 214 Q${cx-11} 220 ${cx-5} 220 Q${cx} 220 ${cx-1} 214 L${cx-2} 118 Z"
-      fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>
-    <path d="M${cx+16} 108 L${cx+13} 168 L${cx+11} 214 Q${cx+11} 220 ${cx+5} 220 Q${cx} 220 ${cx+1} 214 L${cx+2} 118 Z"
-      fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>`;
-  const front = body(55) +
-    m('Ombro', '<ellipse cx="33" cy="52" rx="10" ry="9" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Ombro', '<ellipse cx="77" cy="52" rx="10" ry="9" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Peito', '<path d="M37 50 Q55 44 73 50 L71 74 Q55 80 39 74 Z" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Bíceps', '<ellipse cx="27" cy="76" rx="7" ry="15" transform="rotate(8 27 76)" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Bíceps', '<ellipse cx="83" cy="76" rx="7" ry="15" transform="rotate(-8 83 76)" fill="FILL" stroke="#0b2a4a"/>') +
-    '<rect x="44" y="80" width="22" height="28" rx="6" fill="#bcd9f7" stroke="#0b2a4a"/>' +
-    m('Quadríceps', '<ellipse cx="43" cy="140" rx="10" ry="26" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Quadríceps', '<ellipse cx="67" cy="140" rx="10" ry="26" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Panturrilha', '<ellipse cx="42" cy="190" rx="7" ry="18" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Panturrilha', '<ellipse cx="68" cy="190" rx="7" ry="18" fill="FILL" stroke="#0b2a4a"/>');
-  const back = body(165) +
-    m('Ombro', '<ellipse cx="143" cy="52" rx="10" ry="9" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Ombro', '<ellipse cx="187" cy="52" rx="10" ry="9" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Costas', '<path d="M147 48 Q165 42 183 48 L180 92 Q165 98 150 92 Z" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Tríceps', '<ellipse cx="137" cy="76" rx="7" ry="15" transform="rotate(8 137 76)" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Tríceps', '<ellipse cx="193" cy="76" rx="7" ry="15" transform="rotate(-8 193 76)" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Glúteo', '<path d="M148 100 Q165 94 182 100 L180 118 Q165 124 150 118 Z" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Posterior', '<ellipse cx="153" cy="142" rx="10" ry="24" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Posterior', '<ellipse cx="177" cy="142" rx="10" ry="24" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Panturrilha', '<ellipse cx="152" cy="190" rx="8" ry="19" fill="FILL" stroke="#0b2a4a"/>') +
-    m('Panturrilha', '<ellipse cx="178" cy="190" rx="8" ry="19" fill="FILL" stroke="#0b2a4a"/>');
-  return `<svg class="mmap-svg" viewBox="0 0 220 248" role="img" aria-label="Mapa anatômico frente e costas">${front}${back}` +
-    '<text x="55" y="242" text-anchor="middle" font-size="12" font-weight="700" fill="#0b2a4a">Frente</text>' +
-    '<text x="165" y="242" text-anchor="middle" font-size="12" font-weight="700" fill="#0b2a4a">Costas</text></svg>';
+/* progressRgbAt do KORPUS (core/recovery): a régua 0% vermelho →
+   33% laranja → 58% amarelo → 75–85% limão → 100% verde. */
+const PROGRESS_ANCHORS = [
+  [0,[255,45,65]],[0.33,[241,133,27]],[0.58,[234,179,8]],
+  [0.75,[163,230,53]],[0.85,[163,230,53]],[1,[34,197,94]],
+];
+function progressRgbAt(fraction) {
+  const f = Math.min(1, Math.max(0, fraction));
+  for (let i = 1; i < PROGRESS_ANCHORS.length; i++) {
+    const o1 = PROGRESS_ANCHORS[i][0], c1 = PROGRESS_ANCHORS[i][1];
+    if (f <= o1) {
+      const o0 = PROGRESS_ANCHORS[i-1][0], c0 = PROGRESS_ANCHORS[i-1][1];
+      const t = (f - o0) / (o1 - o0);
+      return [0,1,2].map(k => Math.round(c0[k] + (c1[k] - c0[k]) * t));
+    }
+  }
+  return [34,197,94];
 }
-/* Recuperação estimada pelos últimos treinos registrados por grupo:
-   treinou hoje/ontem = fatigado (vermelho); há 2–3 dias = recuperando
-   (amarelo); 4+ dias ou sem registro recente = pronto (verde). */
+const rgbCss = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+/* Recuperação estimada: % linear sobre janela de 72h desde o
+   último treino do grupo (âncora ao meio-dia do log_date, como
+   o fallback do KORPUS). Níveis do KORPUS: 100% pronto,
+   35–99% em recuperação, <35% fadigado. Sem registro = 100%. */
+const RECOVERY_WINDOW_H = 72;
 function recoveryByGroup() {
   const last = {};
   (S.logs || []).forEach(l => {
@@ -531,44 +528,191 @@ function recoveryByGroup() {
       if (!last[g] || l.log_date > last[g]) last[g] = l.log_date;
     });
   });
-  const today = new Date(todayISO() + 'T12:00:00');
+  const now = Date.now();
   const out = {};
   MMAP_GROUPS.forEach(g => {
-    if (!last[g]) { out[g] = { state: 'rdy', label: 'pronto', days: null }; return; }
-    const days = Math.round((today - new Date(last[g] + 'T12:00:00')) / 864e5);
-    out[g] = days <= 1 ? { state: 'fat', label: 'fatigado', days }
-      : days <= 3 ? { state: 'rec', label: 'recuperando', days }
-      : { state: 'rdy', label: 'pronto', days };
+    if (!last[g]) { out[g] = { pct: 100, hours: null, state: 'rdy' }; return; }
+    const hours = Math.max(0, (now - new Date(last[g] + 'T12:00:00').getTime()) / 36e5);
+    const pct = Math.min(100, Math.round(100 * hours / RECOVERY_WINDOW_H));
+    out[g] = { pct, hours, state: pct >= 100 ? 'rdy' : pct >= 35 ? 'rec' : 'fat' };
   });
   return out;
 }
+
+/* --- desenho da figura (porte dos shaders) --- */
+const bodyImgCache = {};
+function loadBodySide(side) {
+  if (!bodyImgCache[side]) {
+    const load = src => new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = rej;
+      im.src = src;
+    });
+    const base = side === 'front' ? 'img/body/body2_frente_base.png' : 'img/body/body2_costas_base.png';
+    const grp = side === 'front' ? 'img/body/body2_frente_groups.png' : 'img/body/body2_costas_groups.png';
+    bodyImgCache[side] = Promise.all([load(base), load(grp)]).then(([b, g]) => {
+      const grab = im => {
+        const cv = document.createElement('canvas');
+        cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(im, 0, 0);
+        return cx.getImageData(0, 0, cv.width, cv.height);
+      };
+      return { base: grab(b), grp: grab(g), w: b.naturalWidth, h: b.naturalHeight };
+    });
+  }
+  return bodyImgCache[side];
+}
+const bodyRenderCache = {};
+/* tintOf: nome-da-figura -> [r,g,b] (recuperação) OU Set de
+   nomes acesos (músculo do dia, vermelho do FIGURE_SKSL). */
+function renderBodyFigure(side, tintOf, litSet) {
+  const key = side + '|' + (litSet
+    ? 'lit:' + [...litSet].sort().join(',')
+    : 'tint:' + Object.keys(tintOf).sort().map(k => k + '=' + tintOf[k].join('.')).join(','));
+  if (bodyRenderCache[key]) return Promise.resolve(bodyRenderCache[key]);
+  return loadBodySide(side).then(({ base, grp, w, h }) => {
+    const bd = base.data, gd = grp.data;
+    const out = new ImageData(w, h);
+    const od = out.data;
+    const giAt = (x, y) => {
+      if (x < 0 || y < 0 || x >= w || y >= h) return -1;
+      const i = (y * w + x) * 4;
+      const gi = BODY2_BY_RGB[(gd[i] << 16) | (gd[i+1] << 8) | gd[i+2]];
+      return gi === undefined ? -1 : gi;
+    };
+    const crossOther = (x, y, gi, d) =>
+      giAt(x+d,y) !== gi || giAt(x-d,y) !== gi || giAt(x,y+d) !== gi || giAt(x,y-d) !== gi;
+    const crossOtherMuscle = (x, y, gi, d) => {
+      const a = giAt(x+d,y); if (a >= 0 && a !== gi) return true;
+      const b = giAt(x-d,y); if (b >= 0 && b !== gi) return true;
+      const c = giAt(x,y+d); if (c >= 0 && c !== gi) return true;
+      const e = giAt(x,y-d); if (e >= 0 && e !== gi) return true;
+      return false;
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const lum = (0.35 * bd[i] + 0.5 * bd[i+1] + 0.15 * bd[i+2]) / 255;
+        const gi = giAt(x, y);
+        const name = gi >= 0 ? BODY2_GROUP_NAMES[gi] : null;
+        if (litSet) {
+          if (name && litSet.has(name)) {
+            const sh = 0.30 + 1.05 * lum;
+            od[i]   = Math.min(255, 255 * sh);
+            od[i+1] = Math.min(255, 255 * 0.17647 * sh);
+            od[i+2] = Math.min(255, 255 * 0.25490 * sh);
+            od[i+3] = 242;
+            continue;
+          }
+        } else if (name && tintOf[name]) {
+          let nearOther = 99;
+          if (crossOther(x, y, gi, 1)) nearOther = 1;
+          else if (crossOther(x, y, gi, 2)) nearOther = 2;
+          else if (crossOther(x, y, gi, 3)) nearOther = 3;
+          if (nearOther <= 2 && crossOtherMuscle(x, y, gi, 2)) {
+            od[i] = 5; od[i+1] = 5; od[i+2] = 6; od[i+3] = 255; /* calha #050506 */
+            continue;
+          }
+          const f = Math.min(1, Math.max(0.5, 0.30 + 1.05 * lum));
+          const t = tintOf[name];
+          od[i] = Math.min(255, t[0] * f);
+          od[i+1] = Math.min(255, t[1] * f);
+          od[i+2] = Math.min(255, t[2] * f);
+          od[i+3] = 255;
+          continue;
+        }
+        /* base sem tingir: alfa sai da luminância (shader) */
+        od[i] = bd[i]; od[i+1] = bd[i+1]; od[i+2] = bd[i+2];
+        od[i+3] = Math.min(255, lum * 0.88 * 255);
+      }
+    }
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    cv.getContext('2d').putImageData(out, 0, 0);
+    const url = cv.toDataURL('image/png');
+    if (Object.keys(bodyRenderCache).length > 24) {
+      Object.keys(bodyRenderCache).forEach(k => delete bodyRenderCache[k]);
+    }
+    bodyRenderCache[key] = url;
+    return url;
+  });
+}
+/* HTML das duas figuras; hydrateBodyFigures pinta os <img>. */
+function bodyFiguresHTML(attrs) {
+  const fig = (side, label) =>
+    `<figure class="bodyfig"><figcaption>${label}</figcaption>` +
+    `<img class="bodyfig-img" data-bodyfig="${side}" ${attrs} alt="Boneco anatômico — ${label.toLowerCase()}"></figure>`;
+  return `<div class="bodyfigs">${fig('front', 'Frente')}${fig('back', 'Costas')}</div>`;
+}
+function hydrateBodyFigures(root) {
+  (root || document).querySelectorAll('img[data-bodyfig]').forEach(img => {
+    const side = img.dataset.bodyfig;
+    let tintOf = null, litSet = null;
+    if (img.dataset.lit != null) {
+      litSet = new Set(img.dataset.lit ? img.dataset.lit.split(',') : []);
+    } else {
+      tintOf = {};
+      (img.dataset.tints || '').split(',').forEach(pair => {
+        if (!pair) return;
+        const [name, pct] = pair.split(':');
+        tintOf[name] = progressRgbAt((+pct) / 100);
+      });
+    }
+    renderBodyFigure(side, tintOf, litSet)
+      .then(url => { img.src = url; img.classList.add('on'); })
+      .catch(() => { /* sem asset: fica o espaço reservado, sem quebrar a tela */ });
+  });
+}
+
 function recoveryCard() {
   const rec = recoveryByGroup();
-  const colors = { fat: '#e11d2a', rec: '#f5a524', rdy: '#22c55e' };
-  const rows = MMAP_GROUPS.map(g => {
-    const r = rec[g];
-    const when = r.days == null ? 'sem registro' : r.days === 0 ? 'hoje' : r.days === 1 ? 'ontem' : 'há ' + r.days + ' dias';
-    return `<div class="rec-row"><span>${g} <small style="color:var(--muted)">· ${when}</small></span><span class="rec-pill ${r.state}">${r.label}</span></div>`;
-  }).join('');
-  return `<div class="card"><h3>🗺️ Mapa de recuperação</h3>
-    <div class="mmap-wrap">${muscleMapSVG(g => colors[rec[g].state])}
-    <div class="mmap-side">${rows}</div></div>
-    <div class="mmap-legend"><span><i style="background:#e11d2a"></i>fatigado</span>
-    <span><i style="background:#f5a524"></i>recuperando</span>
-    <span><i style="background:#22c55e"></i>pronto</span></div>
-    <div class="sub" style="margin-top:6px">Estimativa pelos últimos treinos registrados de cada grupo.</div></div>`;
+  const counts = { rdy: 0, rec: 0, fat: 0 };
+  MMAP_GROUPS.forEach(g => counts[rec[g].state]++);
+  const tints = MMAP_GROUPS.map(g => `${figName(g)}:${rec[g].pct}`).join(',');
+  const ring = (pct) => {
+    const r = 26, c = 2 * Math.PI * r;
+    return `<svg class="rec-ring" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="${r}" class="rec-ring-track"/>
+      <circle cx="32" cy="32" r="${r}" class="rec-ring-fg" stroke="${rgbCss(progressRgbAt(pct / 100))}"
+        stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}"/></svg>
+      <span class="rec-pct">${pct}%</span>`;
+  };
+  const cards = [...MMAP_GROUPS]
+    .sort((a, b) => rec[a].pct - rec[b].pct)
+    .map(g => {
+      const r = rec[g];
+      const when = r.hours == null ? 'sem registro' : 'há ' + Math.round(r.hours) + 'h';
+      return `<div class="rec-muscle ${r.state}"><div class="rec-ring-wrap">${ring(r.pct)}</div>
+        <b>${MMAP_LABEL[g] || g}</b><small>${when}</small></div>`;
+    }).join('');
+  return `<div class="card rec-card">
+    <div class="rec-head"><h3>🏋️ Recuperação muscular</h3><span class="sub">Últimos 7 dias</span></div>
+    <div class="sub">Recuperação estimada pelos tempos de cada músculo (janela de ${RECOVERY_WINDOW_H}h = 100%).</div>
+    ${bodyFiguresHTML(`data-tints="${tints}"`)}
+    <div class="rec-counts">
+      <span><i style="background:#22c55e"></i>${counts.rdy} prontos</span>
+      <span><i style="background:#f5a524"></i>${counts.rec} em recuperação</span>
+      <span><i style="background:#ff2d41"></i>${counts.fat} fadigados</span>
+    </div>
+    <div class="rec-grid">${cards}</div>
+    <div class="mmap-legend" style="justify-content:center">
+      <span><i style="background:#ff2d41"></i>fadiga</span>
+      <span><i style="background:#f5a524"></i>recuperando</span>
+      <span><i style="background:#22c55e"></i>pronto</span></div></div>`;
 }
 function planMapCard() {
   const days = S.plan.days;
   if (!days.length) return '';
   if (S.planMapIdx == null || S.planMapIdx >= days.length) S.planMapIdx = Math.min(S.todayIdx || 0, days.length - 1);
   const sel = days[S.planMapIdx];
-  const lit = new Set(mmapExpand(muscleGroupsOf(dayLabel(sel))));
+  const lit = mmapExpand(muscleGroupsOf(dayLabel(sel))).map(figName);
   const chips = days.map((d, i) =>
     `<button type="button" class="mmap-chip ${i === S.planMapIdx ? 'on' : ''}" data-planmap="${i}">${esc(d.day)}</button>`).join('');
   return `<div class="card"><h3>🗺️ Músculo do dia</h3>
     <div class="mmap-chips">${chips}</div>
-    ${muscleMapSVG(g => lit.has(g) ? '#e11d2a' : null)}
+    ${bodyFiguresHTML(`data-lit="${lit.join(',')}"`)}
     <div class="sub" style="text-align:center;margin-top:6px"><b>${esc(dayLabel(sel))}</b> — em vermelho, o músculo que esse plano trabalha.</div></div>`;
 }
 
@@ -658,6 +802,7 @@ function renderHoje() {
         <button class="btn" id="btn-discard" style="${isDraftDay?'':'display:none'}">Descartar rascunho</button>`;
   }
   $('#hoje-content').innerHTML = h;
+  hydrateBodyFigures($('#hoje-content'));
   const navyGo = $('#hoje-navy-go');
   if (navyGo) navyGo.addEventListener('click', () => { showScreen('navy'); renderNavy(); });
   $('#hoje-date').textContent = weekdayBR(S.todayDate);
@@ -2415,7 +2560,7 @@ function prsByExercise() {
 const MUSCLE_KEYS = [
   [/costa/, 'Costas'], [/bicep/, 'Bíceps'], [/peito/, 'Peito'], [/ombro/, 'Ombro'],
   [/tricep/, 'Tríceps'], [/quadricep/, 'Quadríceps'], [/posterior/, 'Posterior'],
-  [/gluteo/, 'Glúteo'], [/perna/, 'Pernas'], [/panturrilha/, 'Panturrilha'],
+  [/gluteo/, 'Glúteo'], [/perna/, 'Pernas'], [/panturrilha/, 'Panturrilha'], [/abdomen|\babs\b/, 'Abdômen'],
 ];
 function muscleGroupsOf(label) {
   const t = normName(label);
@@ -2832,6 +2977,7 @@ function renderPlano() {
       <button class="btn" id="p-cancel">Cancelar</button></div>`;
   }
   $('#plano-content').innerHTML = h;
+  hydrateBodyFigures($('#plano-content'));
   $$('#plano-content .mmap-chip').forEach(b => b.addEventListener('click', () => { S.planMapIdx = +b.dataset.planmap; renderPlano(); }));
   $$('#plano-content .yt-btn').forEach(b => b.addEventListener('click', () => {
     const ex = S.plan.days[+b.dataset.ytday].exercises[+b.dataset.ytex];
