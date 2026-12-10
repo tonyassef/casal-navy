@@ -3,6 +3,14 @@
   --bg:#eaf5fd; --surface:#ffffff; --card:#ffffff; --card2:#dceefb;
   --line:#c6e2f5; --text:#10324e; --muted:#5d84a6;
   --accent:#2f9fe0; --accent-d:#1b7cbb; --gold:#d9931e; --danger:#e05260; --ok:#1f9d63;
+  /* COD-17 (GLOBAL-3): cores que só existiam nos tokens do iOS
+     (src/theme/tokens.ts) ganham variável aqui, mesmo valor —
+     pareamento de tabelas, sem mudança visual. */
+  --accent-d-pressed:#16689e; --muted-disabled:#9db8cc;
+  --gold-tint:rgba(217,147,30,.16);
+  --partner:#c2437b; --partner-border:rgba(194,67,123,.38); --partner-bg:#fbe9f1;
+  --muscle-fatigued:#e11d2a; --muscle-recovering:#f5a524; --muscle-ready:#22c55e;
+  --progress-yellow:#eab308;
   --radius:14px; --tabbar-h:64px;
 }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
