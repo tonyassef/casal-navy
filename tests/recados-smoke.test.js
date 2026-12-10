@@ -99,7 +99,7 @@ assert.match(html, /data-idea=/, 'frases prontas com data-idea (defeito 1)');
 assert.match(html, /composer-plus/, 'botão + do compositor');
 assert.match(html, /data-rm="chat"[^>]*>💌 Chat</, 'pílula Chat');
 assert.match(html, /data-rm="mural"[^>]*>📌 Mural</, 'pílula Mural');
-assert.match(html, /data-rm="coach"[^>]*>⚓ Coach</, 'pílula Coach');
+assert.match(html, /data-rm="coach"[^>]*>⚓ Chief Coach</, 'pílula Coach');
 assert.doesNotMatch(html, /data-rm="guardados"/, 'Guardados não é pílula');
 assert.match(html, /Silenciar/, 'toggle de silenciar no Chat');
 
