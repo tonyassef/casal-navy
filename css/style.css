@@ -158,7 +158,10 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
    fora da tela (bug do vídeo da Eliza, v102). */
 #tabbar button{flex:1 1 0;min-width:0;padding:0 1px;border:0;background:transparent;color:var(--muted);font-size:18px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;}
-#tabbar button span:last-child{font-size:9px;letter-spacing:-.2px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;}
+/* rótulo por CLASSE, nunca span:last-child: o badge de não-lidos da aba
+   Recados é o último span e o rótulo herdava os 18px do botão, gigante
+   por cima das vizinhas (print da Eliza, v110) */
+#tabbar .tab-lb{font-size:9px;letter-spacing:-.2px;white-space:nowrap;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;}
 #tabbar button.active{color:var(--accent-d);font-weight:700;}
 /* COD-01: aba ativa estilo KORPUS nas cores do Navy — disco elevado 3D.
    A caixa do glifo é fixa (32x32, 40x40 em tela larga) nos dois estados: só transform/opacidade
@@ -183,7 +186,7 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
 }
 /* tela larga: volta o tamanho cheio (disco 40, rótulo 11) */
 @media (min-width:480px){
-  #tabbar button span:last-child{font-size:11px;letter-spacing:0;}
+  #tabbar .tab-lb{font-size:11px;letter-spacing:0;}
   #tabbar .tab-ic{width:40px;height:40px;font-size:20px;}
 }
 
