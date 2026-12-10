@@ -588,7 +588,7 @@ const Store = {
     if (!e.weight && !e.partnerWeight && !(e.doneSets > 0)) return e;
     const n = Math.max(1, e.doneSets > 0 ? e.doneSets : (parseInt(e.sets, 10) || 3));
     const rows = [];
-    for (let k = 0; k < n; k++) rows.push({ w: e.weight || '', w2: e.partnerWeight || '', r: e.reps || '', done: e.doneSets > 0 });
+    for (let k = 0; k < n; k++) rows.push({ w: e.weight || '', w2: e.partnerWeight || '', r: e.reps || '', done: e.doneSets > 0, warm: false, drop: false });
     e.setRows = rows;
     return e;
   },

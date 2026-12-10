@@ -134,7 +134,7 @@ function buildEntriesFromDraft(d) {
     return { name: st.variant==='B' && ex.nameB ? ex.nameB : ex.nameA, variant: st.variant,
       sets: st.sets, reps: st.reps, technique: st.technique, rest: st.rest,
       weight: st.weight, partnerName: st.partnerName || '', partnerWeight: st.partnerWeight || '', partnerReps: st.partnerReps || '',
-      setRows: (st.setRows || []).map(rw => ({ w: rw.w || '', w2: rw.w2 || '', r: rw.r || '', done: !!rw.done })),
+      setRows: (st.setRows || []).map(rw => ({ w: rw.w || '', w2: rw.w2 || '', r: rw.r || '', done: !!rw.done, warm: !!rw.warm, drop: !!rw.drop })),
       doneSets: (st.doneSets || []).filter(Boolean).length, notes: st.notes };
   }).filter(e => e && (e.weight || e.doneSets > 0 || e.notes));
   const fc = S.draft.cardio || {}, fa = S.draft.abs || {};
@@ -524,7 +524,7 @@ function lastEntryFor(ex, dayLbl) {
       if (e.kind) continue;
       if (targets.includes(normName(e.name))) {
         return { weight: e.weight || '', partnerWeight: e.partnerWeight || '', partnerReps: e.partnerReps || '', notes: e.notes || '',
-          setRows: (e.setRows || []).map(rw => ({ w: rw.w || '', w2: rw.w2 || '', r: rw.r || '', done: false })) };
+          setRows: (e.setRows || []).map(rw => ({ w: rw.w || '', w2: rw.w2 || '', r: rw.r || '', done: false, warm: rw.warm === true, drop: rw.drop === true })) };
       }
     }
   }
@@ -659,13 +659,15 @@ function openExercise(i) {
         w2: pr.w2 || defW2[k] || defW2[0] || '',
         r: pr.r || defR,
         done: !!(st.doneSets && st.doneSets[k]),
+        warm: pr.warm === true,
+        drop: pr.drop === true,
       });
     }
     delete st._prefillRows;
   }
   while (st.setRows.length < nSets) {
     const f = st.setRows[0] || {};
-    st.setRows.push({ w: f.w || '', w2: f.w2 || '', r: st.reps || ex.reps || '', done: false });
+    st.setRows.push({ w: f.w || '', w2: f.w2 || '', r: st.reps || ex.reps || '', done: false, warm: false, drop: false });
   }
   if (st.setRows.length > nSets) st.setRows.length = nSets;
   st.doneSets = st.setRows.map(rw => !!rw.done);
@@ -676,14 +678,17 @@ function openExercise(i) {
 
   const rowsHtml = `
     <div class="set-tools"><button type="button" class="btn small" id="m-markall">✓✓ Marcar todas as séries</button></div>
+    <div class="set-hint">🔥 = aquecimento · D = drop</div>
     <div class="settable" id="m-setrows">
-      <div class="setrow sethead"><span>#</span><span>Peso (lbs)</span>${partner ? '<span>Peso 2 (lbs)</span>' : ''}<span>Reps</span><span></span></div>
+      <div class="setrow sethead${partner ? ' cols5' : ''}"><span>#</span><span>Peso (lbs)</span>${partner ? '<span>Peso 2 (lbs)</span>' : ''}<span>Reps</span><span></span><span></span><span></span></div>
       ${st.setRows.map((rw, k) => `
       <div class="setrow${partner ? ' cols5' : ''}" data-k="${k}">
-        <span class="setnum">${k + 1}</span>
+        <span class="setnum">${k + 1}<small class="set-aq"${rw.warm ? '' : ' hidden'}>AQ</small><small class="set-drop"${rw.drop ? '' : ' hidden'}>DROP</small></span>
         <input class="set-w" inputmode="decimal" value="${esc(rw.w)}" placeholder="—" aria-label="Peso série ${k + 1}">
         ${partner ? `<input class="set-w2" inputmode="decimal" value="${esc(rw.w2)}" placeholder="—" aria-label="Peso 2 série ${k + 1}">` : ''}
         <input class="set-r" inputmode="numeric" value="${esc(rw.r)}" placeholder="—" aria-label="Reps série ${k + 1}">
+        <button class="set-flag${rw.warm ? ' on' : ''}" data-k="${k}" data-flag="warm" title="Aquecimento (AQ)" aria-label="Aquecimento série ${k + 1}">🔥</button>
+        <button class="set-flag${rw.drop ? ' on' : ''}" data-k="${k}" data-flag="drop" title="Drop-set" aria-label="Drop série ${k + 1}">D</button>
         <button class="set-done${rw.done ? ' on' : ''}" data-k="${k}" title="Marcar série concluída">✓</button>
       </div>`).join('')}
     </div>`;
@@ -870,7 +875,7 @@ function openExercise(i) {
     const n = Math.max(1, parseInt(st.sets, 10) || 3);
     const rows = [];
     for (let k = 0; k < n; k++) {
-      rows.push(st.setRows[k] || { w: (st.setRows[0] || {}).w || '', w2: (st.setRows[0] || {}).w2 || '', r: st.reps || ex.reps || '', done: false });
+      rows.push(st.setRows[k] || { w: (st.setRows[0] || {}).w || '', w2: (st.setRows[0] || {}).w2 || '', r: st.reps || ex.reps || '', done: false, warm: false, drop: false });
     }
     st.setRows = rows;
     st.doneSets = rows.map(rw => !!rw.done);
@@ -893,6 +898,15 @@ function openExercise(i) {
     st.doneSets = st.setRows.map(x => !!x.done);
     S.draft.entries[i] = st; saveDraft(); // marca série e já salva
     if (rw.done) startRestTimer(parseInt(st.rest, 10) || 180, name); // série feita → descansa
+  }));
+  // toggles 🔥 aquecimento / D drop por série (flags warm/drop, como no iOS)
+  $$('#m-setrows .set-flag').forEach(b => b.addEventListener('click', () => {
+    const k = +b.dataset.k, rw = st.setRows[k], f = b.dataset.flag;
+    if (!rw || (f !== 'warm' && f !== 'drop')) return;
+    rw[f] = !rw[f]; b.classList.toggle('on', rw[f]);
+    const lab = b.closest('.setrow').querySelector(f === 'warm' ? '.set-aq' : '.set-drop');
+    if (lab) lab.hidden = !rw[f];
+    S.draft.entries[i] = st; saveDraft();
   }));
   // AUTO-SAVE: qualquer valor digitado salva na hora (aparelho + nuvem).
   // Fechar o app no meio do exercício não apaga mais nada.
