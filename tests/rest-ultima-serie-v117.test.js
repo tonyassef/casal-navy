@@ -53,8 +53,8 @@ assert.ok(!app.includes('if (rw.done) startRestTimer'), 'disparo incondicional v
 // botão manual "Descanso" segue existindo (toque explícito do dono)
 assert.match(app, /#m-timer[\s\S]*?startRestTimer\(restToSec\(st\.rest\), name\)/);
 
-// 3) versão v117 amarrada
-assert.match(sw, /const CACHE = 'casal-navy-v117';/);
-assert.match(app, /APP_VERSION = 'v117'/);
-assert.ok(html.includes('css/style.css?v=117') && html.includes('js/app.js?v=99'));
+// 3) versão amarrada (v118)
+assert.match(sw, /const CACHE = 'casal-navy-v118';/);
+assert.match(app, /APP_VERSION = 'v118'/);
+assert.ok(html.includes('css/style.css?v=118') && html.includes('js/app.js?v=99'));
 console.log('rest-ultima-serie-v117 ok');

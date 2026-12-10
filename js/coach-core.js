@@ -1,4 +1,4 @@
-// coach-core.js — Lógica pura do Coach Navy (v105).
+// coach-core.js — Lógica pura do Chief Coach (v105; nome do dono 10/12/2026).
 // Sem DOM e sem rede: window.CoachCore (web) e module.exports (testes).
 // O nome do coach mora SÓ aqui; o resto do app lê COACH_NAME daqui.
 // A ação que o coach pode sugerir é estreita de propósito: só reduz o
@@ -7,7 +7,7 @@
 (function (global) {
   'use strict';
 
-  var COACH_NAME = 'Coach Navy';
+  var COACH_NAME = 'Chief Coach';
 
   function norm(s) {
     return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim()

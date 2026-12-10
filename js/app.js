@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v117'; // exibida na tela Conta
+const APP_VERSION = 'v118'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -485,7 +485,7 @@ function fechLoad(navy, d) {
   } catch (e) {}
   const letter = navyLetterOf(d);
   let f = NavyCore.fechamentoFor(letter, navy.week, base);
-  // Ajuste do Coach Navy (v105): só o fechamento de HOJE pode vir
+  // Ajuste do Chief Coach (v105): só o fechamento de HOJE pode vir
   // reduzido/trocado por equivalente — o peso A–F nunca é tocado.
   const ov = fechOverrideFor(S.todayDate, letter, navy.week);
   let adjusted = false;
@@ -3490,7 +3490,7 @@ $('#btn-plan-edit').addEventListener('click', () => { S.editPlan = !S.editPlan; 
    Mural: post-its de até 120 letras + 1 foto, tabela própria
    mural_posts (supabase/mural.sql) — nunca a tabela do chat; conquista
    nova vai pro Mural e o Chat mostra só uma linha discreta. Guardados
-   virou link no fim do Mural (continua pessoal). Coach: Coach Navy,
+   virou link no fim do Mural (continua pessoal). Coach: Chief Coach,
    função própria navy-coach, sem paywall. */
 const _mediaURLs = new Map();
 let _sendingNote = false; // trava anti-duplicidade no envio de recados
@@ -3791,7 +3791,7 @@ function wirePushBanner() {
 const REACT_EMOJIS = ['❤️', '😂', '🔥', '💪', '😮', '👏', '🥰'];
 const QUICK_CHEERS = ['💪 Força, amor!', '❤️ Orgulho de você', '🔥 Arrasa!'];
 
-/* ================= COACH NAVY ⚓ (v105) =================
+/* ================= CHIEF COACH ⚓ (v105) =================
    Nome num lugar só: CoachCore.COACH_NAME. Chama a Edge Function
    própria navy-coach (nunca coach-chat, sem paywall/créditos), que
    recebe o contexto REAL montado aqui do estado do app — plano A–F do
@@ -3800,7 +3800,7 @@ const QUICK_CHEERS = ['💪 Força, amor!', '❤️ Orgulho de você', '🔥 Arr
    Sugestão de ajuste vem com marcador de ação e vira botão Aplicar:
    só reduz o fechamento de hoje ou troca equivalente de hoje; o peso
    A–F nunca é alterado. Voz: Web Speech API quando existe. */
-const COACH_NAME = (typeof CoachCore !== 'undefined' && CoachCore.COACH_NAME) || 'Coach Navy';
+const COACH_NAME = (typeof CoachCore !== 'undefined' && CoachCore.COACH_NAME) || 'Chief Coach';
 function coachKey() { return 'coachchat.' + (Store.user && Store.user.id); }
 function coachHist() { try { return JSON.parse(localStorage.getItem(coachKey()) || '[]'); } catch (e) { return []; } }
 function coachSave(h) { try { localStorage.setItem(coachKey(), JSON.stringify(h.slice(-40))); } catch (e) {} }
@@ -3901,7 +3901,7 @@ function renderCoach(seg) {
   const voice = coachVoiceSupported();
   $('#recados-content').innerHTML = seg + `<div class="card coach-card">
     <h3>⚓ ${esc(COACH_NAME)}</h3>
-    <div class="sub">Calmo e direto: ele enxerga seu plano de hoje, o fechamento, a semana do ciclo e seus testes — e sugere o próximo passo. Não lê o Chat nem o Mural.</div>
+    <div class="sub">Hooyah! Calmo e direto, como um Chief: ele enxerga seu plano de hoje, o fechamento, a semana do ciclo e seus testes — e sugere o próximo passo. Não lê o Chat nem o Mural.</div>
     <div id="coach-msgs" class="coach-msgs"></div>
     ${voice ? '' : '<div class="coach-voice-note">🎙️ Voz não disponível neste navegador (ex.: Safari do iPhone) — escreve a pergunta que ele responde igual.</div>'}
     </div>
@@ -3939,7 +3939,7 @@ function paintCoachMsgs(typing) {
   const box = $('#coach-msgs'); if (!box) return;
   const hist = coachHist();
   if (!hist.length && !typing) {
-    box.innerHTML = `<div class="sub" style="text-align:center;padding:18px 0">Ex.: "tô cansada, o que faço hoje?"<br>ou "quanto falta pra meta de 60?" ⚓</div>`;
+    box.innerHTML = `<div class="sub" style="text-align:center;padding:18px 0">Hooyah, shipmate! Ex.: "tô cansada, o que faço hoje?"<br>ou "quanto falta pra meta de 60?" ⚓</div>`;
     return;
   }
   box.innerHTML = hist.map((m, i) =>
@@ -4293,14 +4293,14 @@ function wireRecSeg() {
     if (S.recMode === 'mural') refreshMural().then(() => { if (S.recMode === 'mural') renderRecados(); });
   }));
 }
-/* Três pílulas FIXAS no topo da aba: Chat | Mural | Coach.
+/* Três pílulas FIXAS no topo da aba: Chat | Mural | Chief Coach.
    Guardados não é pílula: é link no fim do Mural (pílula Mural acesa). */
 function recSegHTML(mode) {
   const active = mode === 'guardados' ? 'mural' : mode;
   const pill = (m, label) =>
     `<button type="button" data-rm="${m}" class="rec-pill${active === m ? ' active' : ''}" aria-pressed="${active === m}">${label}</button>`;
   return `<div class="rec-pills" role="tablist" aria-label="Recados">
-    ${pill('chat', '💌 Chat')}${pill('mural', '📌 Mural')}${pill('coach', '⚓ Coach')}</div>`;
+    ${pill('chat', '💌 Chat')}${pill('mural', '📌 Mural')}${pill('coach', '⚓ ' + COACH_NAME)}</div>`;
 }
 function muteToggleHTML() {
   const muted = !!recMeta().muted;

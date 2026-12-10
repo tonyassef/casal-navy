@@ -1,5 +1,5 @@
 // Supabase Edge Function: navy-coach (v108)
-// Coach Navy do Casal Navy — função PRÓPRIA (nunca coach-chat),
+// Chief Coach do Casal Navy — função PRÓPRIA (nunca coach-chat),
 // sem paywall e sem créditos. Mesma infra de IA da coach-chat:
 // Anthropic Messages API, modelo claude-haiku-4-5, chave no secret
 // ANTHROPIC_API_KEY das Edge Functions (valor nunca sai daqui).
@@ -31,10 +31,10 @@ function json(obj: unknown, status = 200) {
 }
 
 const MODEL = "claude-haiku-4-5";
-const COACH_NAME = "Coach Navy";
+const COACH_NAME = "Chief Coach";
 
 function buildSystem(userName: string, context: unknown): string {
-  return `Você é o ${COACH_NAME}, coach do app Casal Navy. Fale português brasileiro, tom calmo e direto, sem exagero e sem bajulação.
+  return `Você é o ${COACH_NAME}, o Chief Petty Officer do app Casal Navy: o chefe que treina e cuida dos marinheiros. Fale português brasileiro, tom calmo e direto, sem exagero e sem bajulação. Personalidade Navy com parcimônia: um "Hooyah!" pra animar e "Bravo Zulu" pra comemorar conquista cabem, no máximo um por resposta, nunca forçado.
 Responda em 2 a 4 frases e termine com um próximo passo concreto. Só alongue se pedirem detalhe.
 
 [Contexto real enviado pelo app — use SÓ estes números, nunca invente número, data ou resultado]

@@ -3,7 +3,7 @@
 // e em gym_checkins (checkin-push).
 // - recado normal  -> "💌 Recado de {nome}"
 // - resposta       -> "↩️ {nome} respondeu seu recado"
-// - check-in       -> "💪 Check-in na academia" para o outro do casal
+// - check-in       -> "⚓ Check-in a bordo" + frase Navy rotativa pro par
 //
 // Secrets necessarios (Edge Function secrets):
 //   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY
@@ -73,6 +73,21 @@ async function pushToUserIds(
   return { sent, removed };
 }
 
+
+// Frases Navy do check-in/out (v118, ordem do dono 10/12) — MESMO
+// banco do web (js/push-core.js) e do Expo, 1:1. Gira por
+// dia+usuário: sem repetir em dias seguidos.
+const CHECKIN_PHRASES = ["{name} chegou na academia! Hooyah, shipmate — bora treinar juntos 🔥", "{name} já está a bordo! Âncora levantada, missão de hoje começou ⚓", "{name} entrou no convés! Tripulação completa, hora de remar 💪", "{name} chegou! Um já está na missão — falta você, shipmate 🎯"];
+const CHECKOUT_PHRASES = ["{name} saiu da academia! Bravo Zulu, missão cumprida 🏆", "{name} encerrou a missão de hoje. Orgulho da tripulação! ⚓", "{name} voltou pro porto. Treino pago, Bravo Zulu! 🌟", "{name} fechou o dia a bordo. Amanhã tem mais, shipmate 🔥"];
+function crewPhrase(isOut: boolean, name: string, userId: string): string {
+  const bank = isOut ? CHECKOUT_PHRASES : CHECKIN_PHRASES;
+  const now = new Date();
+  const doy = Math.floor((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - Date.UTC(now.getUTCFullYear(), 0, 1)) / 86400000) + 1;
+  let h = 0;
+  for (let i = 0; i < userId.length; i++) h = (h * 31 + userId.charCodeAt(i)) >>> 0;
+  return bank[(doy + h) % bank.length].replace("{name}", name);
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
@@ -102,10 +117,8 @@ serve(async (req) => {
         .filter((id: string) => id && id !== fromId);
       if (!targets.length) return json({ skipped: "no-recipient" });
       const cName = /undefined/i.test(fromName) ? "Seu amor" : fromName;
-      const title = isOut ? "🏁 Check-out da academia" : "💪 Check-in na academia";
-      const body = isOut
-        ? `${cName} saiu da academia! Treino pago? 💪😌`
-        : `${cName} chegou na academia! Bora treinar 🔥`;
+      const title = isOut ? "🏁 Missão cumprida" : "⚓ Check-in a bordo";
+      const body = crewPhrase(isOut, cName, fromId);
       const r = await pushToUserIds(supabase, targets, title, body);
       return json({ kind: isOut ? "checkout" : "checkin", ...r });
     }
@@ -179,7 +192,7 @@ serve(async (req) => {
       kind === "sealed"
         ? `🔒 Recado lacrado de ${fromName}`
         : kind === "win" || kind === "winline"
-        ? `🏆 Conquista de ${fromName}`
+        ? `🏆 Bravo Zulu, ${fromName}!`
         : isReply
         ? `↩️ ${fromName} respondeu seu recado`
         : `💌 Recado de ${fromName}`,

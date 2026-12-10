@@ -159,10 +159,10 @@ html = els['#recados-content'].innerHTML;
 assert.match(html, /Mural aguardando ativação/);
 assert.doesNotMatch(html, /post-it numero/);
 
-// coach: Coach Navy, campo + microfone (sem voz neste stub: aviso honesto)
+// coach: Chief Coach, campo + microfone (sem voz neste stub: aviso honesto)
 run(`S.recMode = 'coach'; renderRecados()`);
 html = els['#recados-content'].innerHTML;
-assert.match(html, /Coach Navy/);
+assert.match(html, /Chief Coach/);
 assert.doesNotMatch(html, /Coach Jarvis|coach-chat|paywall/i);
 assert.match(html, /id="coach-in"/, 'campo de pergunta no rodapé');
 assert.match(html, /id="coach-mic" disabled/, 'microfone desabilitado sem Web Speech');

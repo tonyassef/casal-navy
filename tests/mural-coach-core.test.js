@@ -1,4 +1,4 @@
-// Mural + Coach Navy (v108): lógica pura dos cores novos.
+// Mural + Chief Coach (v108): lógica pura dos cores novos.
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const M = require('../js/mural-core.js');
@@ -71,7 +71,7 @@ test('conquista: linha discreta do Chat aponta pro Mural', () => {
 });
 
 test('coach: nome num lugar só', () => {
-  assert.equal(C.COACH_NAME, 'Coach Navy');
+  assert.equal(C.COACH_NAME, 'Chief Coach');
 });
 
 const FECH = [
