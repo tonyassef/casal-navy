@@ -71,7 +71,7 @@
 .nt-pill-row { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0 10px; }
 .nt-pill-num { font-size: 44px; font-weight: 800; line-height: 1; color: #f2b632;
   text-shadow: 0 2px 6px rgba(0,0,0,.5);
-  font-variant-numeric: tabular-nums; min-width: min(118px,32vw); text-align: center; }
+  font-variant-numeric: tabular-nums; min-width: 118px; text-align: center; }
 .nt-pill-side { flex: 0 1 96px; min-height: 44px; padding: 8px 10px; border-radius: 999px;
   border: 1px solid #061c33; color: #f2b632;
   background: linear-gradient(180deg,#1d4e7e,#0b2a4a 55%,#081f3d);
@@ -257,7 +257,7 @@
 .nt-countdown small{display:block;font-size:13px;font-weight:600;color:#b9d2ec;margin-top:2px;}
 /* rota das 5 semanas: 5 portos */
 .nt-ports{display:flex;align-items:flex-start;margin:4px 0 10px;}
-.nt-port{display:flex;flex-direction:column;align-items:center;gap:3px;flex:none;width:52px;text-align:center;}
+.nt-port{display:flex;flex-direction:column;align-items:center;gap:3px;flex:none;width:min(52px,calc((100% - 24px)/5));min-width:0;text-align:center;}
 .nt-port-dot{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;
   background:#0d2450;border:2px solid #1f5c9e;color:#b9d2ec;font-size:17px;font-weight:800;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 3px 8px rgba(0,0,0,.35);}
@@ -363,37 +363,3 @@ a.nt-video:last-child{border-bottom:0;}
   .nt-celebrate.show .nt-celebrate-anchor{animation:none;}
   .nt-port.now .nt-port-dot{transform:none;}
 }
-
-/* ===== FRENTE D (v112): overflow horizontal na Navy Test —
-   mesma régua do style.css: largura vem da tela (390/344px).
-   Vazava/ameaçava: pílula do timer (padding 34px + número
-   min-width:118px + lados) no cartão em 344px; 3 anéis de prova
-   (74px + padding) somando mais que o cartão; grade de séries
-   1fr sem minmax(0,…); steps do PRT e linhas flex sem min-width:0;
-   miniatura de vídeo fixa 112px espremendo o nome. */
-.nt-row>*,.nt-ev,.nt-step,.nt-cycle-main,.nt-ex-info,
-.nt-workout-head>h3,.nt-ind-name,a.nt-video .nt-vname,
-.nt-video .nt-vname{min-width:0;}
-.nt-nav{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
-.nt-setrow{grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) 44px;}
-.nt-setval{min-width:0;}
-.nt-input{max-width:100%;min-width:0;}
-input.nt-input[type="date"]{-webkit-appearance:none;appearance:none;
-  display:block;min-height:48px;}
-/* pílulas fluidas */
-.nt-pill{padding:16px clamp(14px,7vw,34px) 20px;}
-.nt-restkorpus{padding:14px clamp(12px,6vw,26px) 8px;}
-.nt-pill-num{min-width:min(118px,32vw);}
-.nt-pill-caps{overflow:hidden;text-overflow:ellipsis;}
-.nt-pill-track{margin-left:calc(-1 * clamp(14px,7vw,34px));
-  margin-right:calc(-1 * clamp(14px,7vw,34px));}
-/* anéis das 3 provas cabem na coluna que a tela der */
-.nt-ring{width:min(74px,100%);height:auto;aspect-ratio:1;}
-.nt-ring-in{width:78%;height:auto;aspect-ratio:1;}
-/* miniatura encolhe, nome quebra — nada fora do cartão */
-.nt-thumb{flex:0 1 112px;min-width:80px;}
-.nt-cycle-state,.nt-cycle-date,.nt-vplay,.nt-ex-side{flex:none;}
-.nt-countdown span{min-width:0;}
-.nt-table th,.nt-table td{overflow-wrap:anywhere;}
-.nt-desc,.nt-missing,.nt-hero-main p{overflow-wrap:anywhere;}
-.nt-celebrate-card{max-width:min(340px,100%);}
