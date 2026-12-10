@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v100'; // exibida na tela Conta
+const APP_VERSION = 'v101'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -1161,6 +1161,30 @@ function planTabHTML() {
   <div class="sub" style="text-align:center;margin-top:10px">O plano pode ser atualizado a qualquer momento — ex: a cada 3 meses. Toque em Editar plano.</div>`;
 }
 
+/* Lista de exercícios da Hoje igual à do KORPUS (ordem 10/12):
+   mini boneco com músculo em vermelho, pílula do músculo,
+   pílulas coloridas de técnica, PRÓXIMO/Iniciar, play circular
+   e barrinha de segmentos por série — nas cores do Navy. */
+const EX_BACK_GROUPS = ['Costas', 'Tríceps', 'Posterior', 'Glúteos', 'Panturrilha'];
+function techniquePill(technique) {
+  const t = String(technique || '').trim();
+  if (!t) return '';
+  const n = normName(t);
+  let cls = 'other', label = t.toUpperCase();
+  if (/rest-?pause/.test(n)) { cls = 'rest'; label = 'REST-PAUSE'; }
+  else if (/drop-?set/.test(n)) { cls = 'drop'; label = 'DROPSET'; }
+  else if (/super-?set/.test(n)) { cls = 'super'; label = 'SUPERSET'; }
+  return `<span class="ex-tech ${cls}" title="${esc(t)}">${esc(label)}</span>`;
+}
+function exSetsState(ex, st, savedEntry) {
+  const total = Math.max(0, parseInt((st && st.sets) || ex.sets, 10) || 0);
+  let done = 0;
+  if (st && Array.isArray(st.doneSets)) done = st.doneSets.filter(Boolean).length;
+  else if (savedEntry) done = Math.max(0, savedEntry.doneSets || 0);
+  done = Math.min(done, total || done);
+  return { total: total || done, done, complete: total > 0 && done >= total };
+}
+
 function renderHoje() {
   const days = S.plan.days;
   if (!days.length) { $('#hoje-content').innerHTML = '<div class="card">Nenhum dia no plano. Vá em Plano para montar.</div>'; return; }
@@ -1196,15 +1220,38 @@ function renderHoje() {
     : '');
 
   h += recoveryCard();
-  d.exercises.forEach((ex, i) => {
+  /* estado real das séries: rascunho do dia ou, sem rascunho, o
+     registro já concluído da data em vista (casado pelo nome) */
+  const savedEntries = (!isDraftDay && viewedDone)
+    ? ((latestTodayLog() || {}).entries || []).filter(e => e && !e.kind) : [];
+  const exStates = d.exercises.map((ex, i) => {
     const st = isDraftDay && draft.entries[i];
-    const done = st && st.doneSets && st.doneSets.length && st.doneSets.every(Boolean) && st.doneSets.length >= parseInt(st.sets || ex.sets || 0);
+    const name = st && st.variant === 'B' && ex.nameB ? ex.nameB : ex.nameA;
+    const saved = savedEntries.find(e => e.name === name) || savedEntries[i];
+    return { st, name, ...exSetsState(ex, st, saved) };
+  });
+  const exDoneCount = exStates.filter(s => s.complete).length;
+  const exPct = d.exercises.length ? Math.round(100 * exDoneCount / d.exercises.length) : 0;
+  const nextIdx = exStates.findIndex(s => !s.complete);
+  h += `<div class="ex-list-head"><span>🏋️ <b>${exDoneCount} de ${d.exercises.length} exercícios</b></span><b>${exPct}%</b></div>
+    <div class="ex-list-bar"><span style="width:${exPct}%;background:${rgbCss(progressRgbAt(exPct / 100))}"></span></div>`;
+  d.exercises.forEach((ex, i) => {
+    const { st, name, total, done: doneSets, complete: done } = exStates[i];
     const w = st ? [st.weight, st.partnerWeight].filter(Boolean).map(esc).join(' + ') : '';
-    h += `<div class="ex ${done?'done':''}" data-ex="${i}">
+    const muscle = primaryMuscleOf(name) || primaryMuscleOf(ex.nameA) || primaryMuscleOf(ex.nameB);
+    const side = muscle && EX_BACK_GROUPS.includes(muscle) ? 'back' : 'front';
+    const segs = Array.from({ length: total }, (_, k) =>
+      `<span class="ex-seg ${k < doneSets ? 'on' : ''}"></span>`).join('');
+    h += `<div class="ex ${done?'done':''} ${i === nextIdx ? 'next' : ''}" data-ex="${i}">
+      <div class="ex-main">
       <div class="num">${done ? '✓' : (i+1)}</div>
-      <div class="info"><b>${esc(st && st.variant === 'B' && ex.nameB ? ex.nameB : ex.nameA)}</b>
-      <small>${esc(ex.sets||'')}× ${esc(ex.reps||'')} • ${esc(ex.technique||'')}</small></div>
-      ${w?`<div class="w">${w}</div>`:''}${ex.custom_video?'<span title="Você tem um vídeo próprio neste exercício">📹</span>':''}<button class="yt-btn" data-yt="${i}" data-v="${st && st.variant === 'B' && ex.nameB ? 'B' : 'A'}" title="Ver vídeo no YouTube">▶️</button><div class="chev">›</div></div>`;
+      <div class="ex-fig"><img class="bodyfig-img" data-bodyfig="${side}" data-lit="${esc(muscle || '')}" alt="Boneco anatômico${muscle ? ' — ' + esc(muscle) + ' em vermelho' : ''}"></div>
+      <div class="info"><b>${esc(name)}</b>
+      <div class="ex-meta">${muscle ? `<span class="ex-muscle">${esc(muscle.toUpperCase())}</span>` : ''}<span class="ex-sets">${esc(ex.sets||'')}× ${esc(ex.reps||'')}</span>${w?`<span class="w">${w}</span>`:''}</div>
+      ${i === nextIdx ? '<div class="ex-next"><span class="ex-next-badge">PRÓXIMO</span><span class="ex-start">Iniciar ›</span></div>' : ''}
+      ${techniquePill((st && st.technique) || ex.technique)}</div>
+      ${ex.custom_video?'<span title="Você tem um vídeo próprio neste exercício">📹</span>':''}<button class="yt-btn" data-yt="${i}" data-v="${st && st.variant === 'B' && ex.nameB ? 'B' : 'A'}" title="Ver vídeo no YouTube" aria-label="Ver vídeo de ${esc(name)}">▶</button><div class="chev">›</div></div>
+      ${total ? `<div class="ex-segs" aria-label="${doneSets} de ${total} séries feitas">${segs}</div>` : ''}</div>`;
   });
 
   // finalização + fechamento PRT + concluir (concluir o peso não conclui

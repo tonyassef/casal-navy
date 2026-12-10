@@ -750,3 +750,57 @@ input:focus,select:focus,textarea:focus{border-color:var(--navy);}
   .chat-composer{padding:7px 8px 9px;}
   #chat-input{padding:11px 13px;}
 }
+
+/* ===== LISTA DE EXERCÍCIOS DA HOJE igual à do KORPUS (v101):
+   mini boneco, pílula do músculo, pílulas coloridas de técnica,
+   PRÓXIMO/Iniciar, play circular, barrinha de segmentos por
+   série — fundo claro, bordas marinho, dourado, vermelho só
+   no músculo. Fold fechado primeiro. ===== */
+.ex-list-head{display:flex;justify-content:space-between;align-items:baseline;
+  margin:4px 2px 6px;color:var(--navy);font-size:15px;}
+.ex-list-head b{font-weight:800;}
+.ex-list-bar{height:7px;border-radius:4px;background:var(--card2);
+  border:1px solid rgba(11,42,74,.25);overflow:hidden;margin:0 2px 12px;}
+.ex-list-bar span{display:block;height:100%;border-radius:4px;transition:width .3s ease;}
+.ex{flex-direction:column;align-items:stretch;gap:0;padding:12px;border-radius:16px;margin-bottom:10px;}
+.ex-main{display:flex;align-items:center;gap:9px;min-width:0;}
+.ex .num{width:32px;height:32px;border-radius:10px;font-size:14px;}
+.ex-fig{flex:0 0 50px;width:50px;border:1.5px solid var(--navy);border-radius:12px;
+  background:linear-gradient(180deg,#f4faff,#e3f0fb);padding:3px 5px;overflow:hidden;}
+.ex-fig .bodyfig-img{width:100%;}
+.ex .info b{font-size:15.5px;line-height:1.25;white-space:normal;color:var(--navy);}
+.ex-meta{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:5px;}
+.ex-muscle{border:1.5px solid var(--navy);color:var(--navy);border-radius:999px;
+  padding:2px 9px;font-size:11px;font-weight:800;letter-spacing:.5px;background:#fff;}
+.ex-sets{font-size:13.5px;font-weight:700;color:var(--text);}
+.ex .w{font-size:13px;}
+.ex-next{display:flex;align-items:center;gap:9px;margin-top:7px;}
+.ex-next-badge{background:linear-gradient(180deg,#ffd35c,var(--gold-l));color:var(--navy);
+  border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:900;letter-spacing:.5px;
+  box-shadow:0 2px 5px rgba(11,42,74,.3);}
+.ex-start{color:var(--navy);font-weight:800;font-size:14px;}
+.ex-tech{display:inline-block;margin-top:7px;border-radius:999px;padding:3px 11px;
+  font-size:11.5px;font-weight:900;letter-spacing:.6px;border:1.5px solid;background:#fff;}
+.ex-tech.rest{color:#9a6206;border-color:#d9931e;background:#fdf3e0;}
+.ex-tech.drop{color:#8e24aa;border-color:#ab47bc;background:#f7eafb;}
+.ex-tech.super{color:#0277bd;border-color:#29b6f6;background:#e6f5fd;}
+.ex-tech.other{color:var(--navy);border-color:var(--navy);background:#eaf5fd;}
+.ex .yt-btn{flex:0 0 42px;width:42px;height:42px;border-radius:50%;padding:0;
+  background:linear-gradient(180deg,#1d4e7e,var(--navy));color:var(--gold-l);
+  border:1px solid #061c33;font-size:15px;cursor:pointer;
+  box-shadow:0 3px 8px rgba(11,42,74,.35),inset 0 1px 0 rgba(255,255,255,.35);}
+.ex .chev{font-size:20px;font-weight:700;color:var(--navy);}
+.ex-segs{display:flex;gap:5px;margin-top:11px;}
+.ex-seg{flex:1;height:5px;border-radius:3px;background:var(--card2);
+  border:1px solid rgba(11,42,74,.18);}
+.ex-seg.on{background:linear-gradient(90deg,var(--gold),var(--gold-l));border-color:var(--gold);}
+.ex.done .ex-seg.on{background:#22c55e;border-color:#16a34a;}
+.ex.next{box-shadow:0 0 0 1.5px var(--gold-l),0 2px 10px rgba(11,42,74,.12);}
+@media (max-width:380px){
+  .ex{padding:10px;}
+  .ex-main{gap:7px;}
+  .ex .num{width:28px;height:28px;}
+  .ex-fig{flex-basis:44px;width:44px;}
+  .ex .info b{font-size:14.5px;}
+  .ex .yt-btn{flex-basis:38px;width:38px;height:38px;}
+}
