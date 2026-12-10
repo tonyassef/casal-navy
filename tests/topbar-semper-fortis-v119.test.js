@@ -22,5 +22,5 @@ assert.match(word, /Georgia/, 'fonte diferente (serifada)');
 assert.match(word, /color:#f2b632/, 'dourada');
 assert.match(css, /\.topbar h2\{[^}]*min-width:0/, 'título encolhe, sem overflow');
 assert.match(css, /\.topbar \.date\{[^}]*text-align:right/, 'dia do outro lado');
-assert.match(html, /style\.css\?v=119/);
+assert.match(html, /style\.css\?v=120/);
 console.log('topbar-semper-fortis-v119 ok');

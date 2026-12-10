@@ -78,5 +78,5 @@ if (fs.existsSync(expoPath)) {
 assert.ok(html.includes('js/push-core.js?v=1'));
 assert.ok(sw.includes("'js/push-core.js?v=1'"));
 assert.match(sw, /const CACHE = 'casal-navy-v120';/);
-assert.ok(html.includes('css/style.css?v=119'));
+assert.ok(html.includes('css/style.css?v=120'));
 console.log('push-navy-v118 ok');

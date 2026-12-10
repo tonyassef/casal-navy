@@ -12,7 +12,7 @@ const CACHE = 'casal-navy-v120';
 // cache quando forem usados (runtime), sem travar a instalação.
 const ASSETS = [
   '.', 'index.html', 'manifest.json',
-  'css/style.css?v=119', 'css/navytest.css?v=113',
+  'css/style.css?v=120', 'css/navytest.css?v=113',
   'js/plans.js', 'js/history_seed.js', 'js/captcha.js?v=3', 'js/sb.js?v=78', 'js/store.js?v=79', 'js/fechamento-core.js?v=1', 'js/recados-core.js?v=2', 'js/mural-core.js?v=1', 'js/coach-core.js?v=1', 'js/push-core.js?v=1', 'js/app.js?v=100',
   'js/navy-core.js', 'js/navy-videos.js', 'js/navytest.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',
