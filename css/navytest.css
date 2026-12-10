@@ -25,10 +25,10 @@
 .nt-ring { width: 74px; height: 74px; margin: 0 auto 6px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
 .nt-ring-in { width: 58px; height: 58px; border-radius: 50%; background: #0a1f44; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .nt-ring b { font-size: 20px; color: #fff; line-height: 1; }
-.nt-ring small { font-size: 9px; color: #9db8d6; letter-spacing: .08em; }
-.nt-ev .nt-evname { font-size: 12px; color: #cfe2f7; font-weight: 700; letter-spacing: .04em; }
+.nt-ring small { font-size:13px; color: #9db8d6; letter-spacing: .08em; }
+.nt-ev .nt-evname { font-size:13px; color: #cfe2f7; font-weight: 700; letter-spacing: .04em; }
 .nt-ev .nt-evval { font-size: 13px; color: #fff; margin-top: 2px; }
-.nt-ev .nt-evmiss { font-size: 11px; color: #f2b632; margin-top: 2px; }
+.nt-ev .nt-evmiss { font-size:13px; color: #f2b632; margin-top: 2px; }
 .nt-status { text-align: center; padding: 10px 0 2px; }
 .nt-status .nt-verdict { font-size: 24px; font-weight: 800; color: #fff; }
 .nt-status .nt-verdict.fail { color: #ff8f9a; }
@@ -42,17 +42,17 @@
 .nt-mark { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 8px; background: #0d2450; margin-bottom: 5px; font-size: 14px; color: #9db8d6; }
 .nt-mark.hit { color: #231600; background: linear-gradient(135deg, #c9a227, #f2b632); font-weight: 700; }
 .nt-bar { height: 10px; border-radius: 6px; background: #0d2450; overflow: hidden; margin: 4px 0 10px; }
-.nt-bar > div { height: 100%; background: linear-gradient(90deg, #e05260, #f2b632 55%, #22c55e); }
+.nt-bar > div { height: 100%; background: linear-gradient(90deg, #c9a227, #f2b632); }
 .nt-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .nt-table th, .nt-table td { padding: 7px 6px; border-bottom: 1px solid #1f5c9e; text-align: left; color: #eef3f9; }
-.nt-table th { color: #9db8d6; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.nt-table th { color: #9db8d6; font-size:13px; text-transform: uppercase; letter-spacing: .05em; }
 .nt-input { width: 100%; background: #0d2450; border: 1px solid #1f5c9e; color: #fff; border-radius: 10px; padding: 12px; font-size: 16px; margin-bottom: 10px; }
 .nt-video { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1f5c9e; }
 .nt-video:last-child { border-bottom: 0; }
 .nt-video .nt-vname { font-size: 15px; color: #eef3f9; }
-.nt-video a { flex: none; background: #e05260; color: #fff; text-decoration: none; font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 8px; }
+.nt-video a { flex: none; background: #0b2a4a; color: #fff; text-decoration: none; font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 8px; }
 .nt-steps { display: flex; gap: 6px; margin-bottom: 12px; }
-.nt-step { flex: 1; text-align: center; font-size: 11px; padding: 7px 2px; border-radius: 8px; background: #0d2450; color: #9db8d6; border: 1px solid #1f5c9e; }
+.nt-step { flex: 1; text-align: center; font-size:13px; padding: 7px 2px; border-radius: 8px; background: #0d2450; color: #9db8d6; border: 1px solid #1f5c9e; }
 .nt-step.now { color: #231600; background: linear-gradient(135deg, #c9a227, #f2b632); font-weight: 700; border-color: #c9a227; }
 .nt-step.done { color: #7ee2a8; border-color: #1f9d63; }
 
@@ -62,11 +62,11 @@
 .nt-pill { background: linear-gradient(180deg, #10294f, #0d2450); border: 2px solid #c9a227;
   border-radius: 999px; padding: 16px 34px 20px; margin: 8px 0 12px; overflow: hidden;
   color: #eef3f9; text-align: center; box-shadow: 0 8px 28px rgba(0,0,0,.35); }
-.nt-pill-caps { font-size: 11px; font-weight: 800; letter-spacing: .12em;
+.nt-pill-caps { font-size:13px; font-weight: 800; letter-spacing: .12em;
   text-transform: uppercase; color: #f2b632; white-space: nowrap; }
 .nt-pill-sub { display: inline-block; margin-top: 6px; padding: 3px 12px; border-radius: 999px;
   border: 1px solid #c9a227; background: rgba(4,22,37,.6); color: #ffdf6e;
-  font-size: 12px; font-weight: 600; }
+  font-size:13px; font-weight: 600; }
 .nt-pill-row { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0 10px; }
 .nt-pill-num { font-size: 44px; font-weight: 800; line-height: 1; color: #fff;
   font-variant-numeric: tabular-nums; min-width: 118px; text-align: center; }
@@ -111,7 +111,7 @@
 .nt-cycle-week summary { cursor: pointer; color: #f2b632; font-weight: 800; font-size: 15px;
   letter-spacing: .04em; text-transform: uppercase; padding: 8px 0; }
 .nt-cycle-week summary small { color: #9db8d6; font-weight: 600; text-transform: none;
-  letter-spacing: 0; font-size: 12px; }
+  letter-spacing: 0; font-size:13px; }
 .nt-cycle-day { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
   background: #0d2450; border: 1px solid #1f5c9e; border-radius: 10px; padding: 10px 12px;
   margin-top: 8px; color: #eef3f9; font-family: inherit; cursor: pointer; }
@@ -120,11 +120,11 @@
 .nt-cycle-day.state-rest, .nt-cycle-day.state-future { opacity: .75; }
 .nt-cycle-date { flex: none; display: flex; flex-direction: column; min-width: 58px; }
 .nt-cycle-date b { color: #fff; font-size: 15px; }
-.nt-cycle-date small { color: #9db8d6; font-size: 11px; }
+.nt-cycle-date small { color: #9db8d6; font-size:13px; }
 .nt-cycle-main { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .nt-cycle-main b { font-size: 14px; color: #eef3f9; }
-.nt-cycle-main small { color: #9db8d6; font-size: 12px; }
-.nt-cycle-state { flex: none; font-size: 11px; font-weight: 700; color: #9db8d6;
+.nt-cycle-main small { color: #9db8d6; font-size:13px; }
+.nt-cycle-state { flex: none; font-size:13px; font-weight: 700; color: #9db8d6;
   border: 1px solid #1f5c9e; border-radius: 999px; padding: 3px 8px; }
 .state-today .nt-cycle-state { color: #231600; background: #f2b632; border-color: #f2b632; }
 .state-done .nt-cycle-state { color: #7ee2a8; border-color: #1f9d63; }
@@ -134,7 +134,7 @@
 .nt-cycle-ex-main { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .nt-cycle-ex-main b { color: #eef3f9; font-size: 15px; }
 .nt-cycle-ex-main small { color: #9db8d6; font-size: 13px; }
-.nt-cycle-video { flex: none; background: #e05260; color: #fff; text-decoration: none;
+.nt-cycle-video { flex: none; background: #0b2a4a; color: #fff; text-decoration: none;
   font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 8px; }
 .nt-cycle-day:focus-visible, .nt-cycle-week summary:focus-visible {
   outline: 3px solid #ffdf6e; outline-offset: 2px; }
@@ -154,7 +154,7 @@
 .nt-ex.done .nt-ex-num { background: #1f9d63; border-color: #1f9d63; color: #fff; }
 .nt-ex-info { flex: 1; min-width: 0; }
 .nt-ex-info b { display: block; font-size: 16px; color: #fff; }
-.nt-ex-info small { color: #9db8d6; font-size: 12.5px; }
+.nt-ex-info small { color: #9db8d6; font-size:13px; }
 .nt-ex-side { flex: none; display: flex; align-items: center; gap: 6px; }
 .nt-ex-count { color: #f2b632; font-weight: 800; font-size: 14px; }
 .nt-ex-chev { color: #9db8d6; font-size: 20px; }
@@ -170,7 +170,7 @@
 .nt-settable { margin-bottom: 10px; }
 .nt-setrow { display: grid; grid-template-columns: 30px 1fr 1fr 44px; gap: 6px;
   align-items: center; padding: 5px 0; border-bottom: 1px solid #1f5c9e; }
-.nt-sethead { color: #9db8d6; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.nt-sethead { color: #9db8d6; font-size:13px; text-transform: uppercase; letter-spacing: .05em; }
 .nt-setnum { text-align: center; font-weight: 800; color: #f2b632; }
 .nt-settarget { color: #cfe2f7; font-weight: 700; }
 .nt-setval { background: #0d2450; border: 1px solid #1f5c9e; color: #fff;
@@ -209,12 +209,12 @@
 .nt-count-in{width:66px;height:66px;border-radius:50%;background:#0a1f44;
   display:flex;flex-direction:column;align-items:center;justify-content:center;}
 .nt-count-in b{font-size:24px;color:#f2b632;line-height:1;}
-.nt-count-in small{font-size:8.5px;color:#9db8d6;letter-spacing:.08em;text-transform:uppercase;}
+.nt-count-in small{font-size:13px;color:#9db8d6;letter-spacing:.08em;text-transform:uppercase;}
 .nt-hero-main{flex:1;min-width:0;}
 .nt-hero-main h3{margin:0 0 2px;color:#fff;font-size:17px;}
 .nt-hero-main p{margin:0;color:#cfe2f7;font-size:13px;}
 .nt-week-dots{display:flex;gap:6px;margin:12px 0 6px;}
-.nt-week-dot{flex:1;text-align:center;font-size:10.5px;font-weight:800;letter-spacing:.04em;
+.nt-week-dot{flex:1;text-align:center;font-size:13px;font-weight:800;letter-spacing:.04em;
   padding:6px 2px;border-radius:999px;border:1px solid #1f5c9e;color:#9db8d6;background:#0d2450;}
 .nt-week-dot.done{background:linear-gradient(180deg,#1d4e7e,#0b2a4a);color:#f2b632;border-color:#c9a227;}
 .nt-week-dot.now{background:linear-gradient(180deg,#f8d981,#d0a03d);color:#231600;border-color:#c9a227;
@@ -222,10 +222,10 @@
 .nt-progress{height:12px;border-radius:999px;background:#0d2450;border:1px solid #1f5c9e;
   overflow:hidden;margin:8px 0 4px;}
 .nt-progress>div{height:100%;border-radius:999px;
-  background:linear-gradient(90deg,#e05260,#f2b632 55%,#22c55e);
+  background:linear-gradient(90deg,#c9a227,#f2b632);
   transition:width .6s ease;}
 .nt-miles{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
-.nt-mile{font-size:11.5px;font-weight:700;border-radius:999px;padding:4px 10px;
+.nt-mile{font-size:13px;font-weight:700;border-radius:999px;padding:4px 10px;
   border:1px solid #1f5c9e;color:#7d97b5;background:rgba(13,36,80,.6);}
 .nt-mile.hit{color:#231600;background:linear-gradient(180deg,#f8d981,#d0a03d);
   border-color:#c9a227;box-shadow:0 2px 8px rgba(201,162,39,.4);}
@@ -233,3 +233,131 @@
   box-shadow:0 0 0 1px #f2b632,0 8px 24px rgba(201,162,39,.25);}
 .nt-cycle-day.state-today{background:linear-gradient(160deg,#173a68,#0d2450);}
 @media (prefers-reduced-motion:reduce){.nt-progress>div{transition:none;}}
+
+
+/* ===== FRENTE 3 (v98): Navy Test vira jornada =====
+   Marinho escuro contínuo até o fim em TODAS as telas da aba, dourado
+   #f2b632 só em destaque sobre marinho, letra clara legível, vermelho
+   só alerta, nada abaixo de 13px. */
+#screen-navy{background:linear-gradient(180deg,#0d2450 0,#0a1f44 240px,#081a38 100%);
+  color:#eef3f9;min-height:100dvh;color-scheme:dark;}
+#screen-navy .topbar{display:none;} /* título uma vez só: o da arte/foto */
+#navy-content{color:#eef3f9;min-height:100dvh;}
+.nt-body{color:#eef3f9;padding-bottom:18px;}
+.nt-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+/* foto do casal integrada: funde no marinho, sem marca-d'água desbotada */
+.nt-photo{position:relative;line-height:0;}
+.nt-photo img{width:100%;display:block;}
+.nt-photo::after{content:"";position:absolute;inset:auto 0 0 0;height:46%;
+  background:linear-gradient(180deg,rgba(10,31,68,0),#0d2450);}
+.nt-journey{padding:2px 14px 0;}
+.nt-countdown{display:flex;align-items:center;gap:14px;margin:2px 0 12px;}
+.nt-countdown b{font-size:64px;line-height:1;color:#f2b632;font-weight:800;
+  font-variant-numeric:tabular-nums;text-shadow:0 3px 14px rgba(242,182,50,.35);}
+.nt-countdown span{font-size:17px;font-weight:700;color:#fff;line-height:1.3;}
+.nt-countdown small{display:block;font-size:13px;font-weight:600;color:#b9d2ec;margin-top:2px;}
+/* rota das 5 semanas: 5 portos */
+.nt-ports{display:flex;align-items:flex-start;margin:4px 0 10px;}
+.nt-port{display:flex;flex-direction:column;align-items:center;gap:3px;flex:none;width:52px;text-align:center;}
+.nt-port-dot{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:#0d2450;border:2px solid #1f5c9e;color:#b9d2ec;font-size:17px;font-weight:800;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 3px 8px rgba(0,0,0,.35);}
+.nt-port.now .nt-port-dot{border-color:#f2b632;color:#f2b632;transform:scale(1.14);
+  box-shadow:0 0 0 3px rgba(242,182,50,.25),0 4px 14px rgba(242,182,50,.35),inset 0 1px 0 rgba(255,255,255,.3);}
+.nt-port.done .nt-port-dot{background:linear-gradient(180deg,#f8d981,#d0a03d);border-color:#c9a227;color:#231600;}
+.nt-port-lbl{font-size:13px;font-weight:800;color:#eef3f9;}
+.nt-port.now .nt-port-lbl{color:#f2b632;}
+.nt-port-sub{font-size:13px;color:#9db8d6;}
+.nt-port-line{flex:1;height:3px;border-radius:2px;background:#1f5c9e;margin-top:21px;min-width:6px;}
+.nt-progress{height:12px;border-radius:999px;background:#081a38;border:1px solid #1f5c9e;overflow:hidden;margin:2px 0 6px;}
+.nt-progress>div,.nt-bar>div{background:linear-gradient(90deg,#c9a227,#f2b632);}
+.nt-progress-txt{margin:0;font-size:13.5px;color:#d7e7f7;}
+.nt-progress-txt span{color:#9db8d6;}
+.nt-route-card{padding:12px 10px 10px;}
+/* defeito 1: descrição clara sobre marinho (antes azul sobre azul ~1,1) */
+.nt-desc{color:#e8f1fb;font-size:15px;line-height:1.5;margin:0 0 10px;}
+.nt-today-meta{color:#ffd97a;font-size:14px;font-weight:700;margin:0 0 8px;line-height:1.4;}
+.nt-done-anchor{color:#f2b632;}
+.nt-missing{font-size:19px;font-weight:800;color:#fff;line-height:1.4;margin:0 0 8px;}
+.nt-gain{color:#f2b632;font-weight:800;}
+.nt-alert{color:#ff9da6;font-weight:700;}
+/* indicadores das 3 provas */
+.nt-ind{padding:10px 0;border-top:1px solid #1f5c9e;}
+.nt-ind-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;}
+.nt-ind-name{font-size:15px;font-weight:800;color:#fff;}
+.nt-ind-val{font-size:13.5px;color:#b9d2ec;}
+.nt-ind-val b{font-size:17px;color:#fff;}
+.nt-ind-pts{color:#f2b632;font-weight:800;}
+.nt-ind-bar{position:relative;height:10px;border-radius:6px;background:#081a38;border:1px solid #1f5c9e;margin:8px 0 6px;}
+.nt-ind-fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#c9a227,#f2b632);}
+.nt-ind-diag{position:absolute;top:-4px;width:3px;height:16px;border-radius:2px;background:#fff;
+  box-shadow:0 0 0 1px #0a1f44;transform:translateX(-50%);}
+.nt-ind-foot{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;}
+.nt-ind-sub{color:#9db8d6;}
+/* navegação secundária: pílulas marinho 3D, letra dourada */
+.nt-nav{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px;}
+.nt-btn.nt-pillnav{background:linear-gradient(180deg,#1d4e7e,#0b2a4a 55%,#081f3d);
+  border:1px solid #061c33;border-radius:999px;color:#f2b632;font-weight:800;font-size:15px;
+  min-height:52px;margin:0;padding:12px 10px;
+  box-shadow:0 4px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -3px 6px rgba(0,0,0,.4);}
+.nt-btn.nt-pillnav:active{transform:translateY(1px);}
+.nt-btn.nt-back{width:auto;padding:10px 18px;min-height:44px;margin:0 0 12px;}
+/* Meu ciclo: hoje grande, feito com âncora dourada, futuro em linha fina */
+.nt-cycle-icon{flex:none;font-size:19px;width:30px;text-align:center;}
+.state-done .nt-cycle-icon{color:#f2b632;}
+.nt-cycle-day.is-today{padding:18px 14px;border:1.5px solid #f2b632;
+  background:linear-gradient(160deg,#173a68,#0d2450);box-shadow:0 6px 20px rgba(201,162,39,.28);}
+.nt-cycle-day.is-today .nt-cycle-main b{font-size:17px;color:#fff;}
+.nt-cycle-day.state-future,.nt-cycle-day.state-rest{padding:7px 12px;opacity:.82;}
+.nt-cycle-day.state-done{border-color:#c9a227;}
+.state-done .nt-cycle-state{color:#231600;background:linear-gradient(180deg,#f8d981,#d0a03d);border-color:#c9a227;}
+.state-missed .nt-cycle-state{color:#b9d2ec;}
+/* miniaturas de vídeo (Técnica e dia do ciclo) */
+.nt-thumb{position:relative;flex:none;width:112px;height:63px;border-radius:10px;overflow:hidden;
+  display:block;background:#081a38;border:1px solid #1f5c9e;text-decoration:none;}
+.nt-thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.nt-thumb>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:#f2b632;font-size:20px;text-shadow:0 2px 8px rgba(0,0,0,.8);
+  background:linear-gradient(180deg,rgba(8,26,56,.05),rgba(8,26,56,.45));}
+a.nt-video{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #1f5c9e;
+  text-decoration:none;color:#eef3f9;}
+a.nt-video:last-child{border-bottom:0;}
+.nt-video .nt-vname{flex:1;font-size:15px;font-weight:700;color:#eef3f9;line-height:1.35;}
+.nt-vplay{flex:none;border:1px solid #061c33;border-radius:999px;padding:8px 14px;color:#f2b632;
+  font-weight:800;font-size:13px;background:linear-gradient(180deg,#1d4e7e,#0b2a4a);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 3px 8px rgba(0,0,0,.35);}
+.nt-alert-card{border-color:#e05260;}
+.nt-alert-card h3{color:#ff9da6;}
+.nt-cycle-video{background:linear-gradient(180deg,#1d4e7e,#0b2a4a);color:#f2b632;border:1px solid #061c33;}
+/* Evolução: gráfico por prova */
+.nt-chart{width:100%;height:auto;display:block;}
+.nt-chart-line{fill:none;stroke:#7fb3d9;stroke-width:3;stroke-linejoin:round;stroke-linecap:round;}
+.nt-chart-goal{stroke:#f2b632;stroke-width:1.5;stroke-dasharray:5 4;}
+.nt-chart-goal-lbl{fill:#f2b632;font-size:13px;font-weight:700;}
+.nt-chart-lbl{fill:#d7e7f7;font-size:13px;font-weight:700;}
+.nt-chart-anchor{fill:#f2b632;font-size:15px;}
+/* comemoração: âncora dourada ~2s, três momentos só */
+.nt-celebrate{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;
+  padding:24px;background:rgba(4,14,32,.55);opacity:0;pointer-events:none;transition:opacity .25s ease;}
+.nt-celebrate.show{opacity:1;pointer-events:auto;}
+.nt-celebrate-card{background:linear-gradient(165deg,#14335e,#0a1f44);border:1.5px solid #f2b632;
+  border-radius:20px;padding:26px 22px;text-align:center;max-width:340px;width:100%;
+  box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 0 4px rgba(242,182,50,.15);color:#eef3f9;}
+.nt-celebrate-anchor{font-size:72px;line-height:1;color:#f2b632;
+  text-shadow:0 6px 24px rgba(242,182,50,.5);}
+.nt-celebrate.show .nt-celebrate-anchor{animation:nt-anchor-pop .7s ease;}
+.nt-celebrate-card b{display:block;font-size:21px;color:#fff;margin-top:10px;}
+.nt-celebrate-card p{margin:8px 0 0;font-size:14.5px;line-height:1.5;color:#d7e7f7;}
+@keyframes nt-anchor-pop{0%{transform:scale(.4) rotate(-14deg);}55%{transform:scale(1.18) rotate(4deg);}100%{transform:scale(1);}}
+/* editor do exercício: marinho até o fim também no modal */
+.modal-card:has(.nt-editor){background:linear-gradient(180deg,#10294f,#0a1f44);color:#eef3f9;}
+/* paleta: verde sai dos estados da aba, dourado marca o feito */
+.nt-status .nt-verdict.pass{color:#f2b632;}
+.nt-step.done{color:#f2b632;border-color:#c9a227;}
+.nt-ex.done .nt-ex-num,.nt-setchip.done,.nt-setdone.on{
+  background:linear-gradient(180deg,#f8d981,#d0a03d);border-color:#c9a227;color:#231600;}
+@media (prefers-reduced-motion:reduce){
+  .nt-celebrate{transition:none;}
+  .nt-celebrate.show .nt-celebrate-anchor{animation:none;}
+  .nt-port.now .nt-port-dot{transform:none;}
+}

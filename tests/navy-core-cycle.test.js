@@ -13,32 +13,25 @@ test('buildCyclePlan: 5 semanas × 7 dias a partir de uma segunda', () => {
   assert.equal(plan.weeks.length, 5);
   assert.equal(plan.days.length, 35);
   assert.deepEqual(plan.summary, {
-    totalDays: 35, gymDays: 12, replacedDays: 14, restDays: 9, prtDays: 3,
+    totalDays: 35, gymDays: 35, replacedDays: 0, restDays: 9, prtDays: 3,
   });
   assert.equal(plan.days[0].kind, 'prt');
   assert.equal(plan.days[0].title, 'Diagnóstico PRT');
   assert.equal(plan.days[0].weekday, 0);
 });
 
-test('buildCyclePlan: mescla não elimina plano da fila', () => {
+test('buildCyclePlan: peso A–F inteiro todo dia, PRT extra depois (Frente 3)', () => {
   const plan = NavyCore.buildCyclePlan(BASE, '2026-12-14', QUEUE);
-  // Dia forte substitui sem consumir: a fila só anda nos dias de academia,
-  // então A–F aparecem todos, em ordem, duas vezes no ciclo.
+  // Nenhum dia Navy substitui a academia: a fila A–F anda todo dia do
+  // ciclo, na ordem, inclusive dia forte, PRT e descanso do Navy.
   assert.deepEqual(
-    plan.days.filter(d => d.gymPlan !== null).map(d => d.gymPlan),
-    ['A', 'B', 'C', 'D', 'E', 'F', 'A', 'B', 'C', 'D', 'E', 'F'],
+    plan.days.map(d => d.gymPlan),
+    Array.from({ length: 35 }, (_, i) => QUEUE[i % 6]),
   );
-  assert.equal(plan.nextGymPlan, 'A');
+  assert.equal(plan.nextGymPlan, 'F'); // 35 dias depois, a fila segue
   for (const d of plan.days) {
-    if (['prt', 'push_strong', 'push_two_min', 'run_800'].includes(d.kind)) {
-      assert.equal(d.gymPlan, null, d.date);
-      assert.equal(d.gymReplaced, true, d.date);
-    }
-    if (d.kind === 'rest') {
-      assert.equal(d.gymPlan, null, d.date);
-      assert.equal(d.gymReplaced, false, d.date);
-      assert.deepEqual(d.exercises, []);
-    }
+    assert.equal(d.gymReplaced, false, d.date);
+    if (d.kind === 'rest') assert.deepEqual(d.exercises, []);
   }
 });
 
@@ -87,7 +80,7 @@ test('buildCyclePlan: sem diagnóstico devolve estrutura com placeholders', () =
   assert.equal(run.exercises[0].sets[0].distanceM, 800);
   // A mescla com a academia funciona mesmo sem diagnóstico.
   assert.deepEqual(
-    plan.days.filter(d => d.gymPlan !== null).map(d => d.gymPlan),
-    ['A', 'B', 'C', 'D', 'E', 'F', 'A', 'B', 'C', 'D', 'E', 'F'],
+    plan.days.map(d => d.gymPlan),
+    Array.from({ length: 35 }, (_, i) => QUEUE[i % 6]),
   );
 });

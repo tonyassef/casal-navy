@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v97'; // exibida na tela Conta
+const APP_VERSION = 'v98'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -382,17 +382,13 @@ function rotationBase() {
   return { date: String(S.meta.rotation_base_date), idx: norm(S.meta.rotation_base_idx || 0) };
 }
 
-/* ================= CURSO NAVY × ACADEMIA (CURSO-04) =================
-   Mescla decidida pelo Antonio: dia Navy FORTE (flexão forte, bloco de
-   2 min, tiros de 800 m, PRT) SUBSTITUI a academia e a fila A–F anda
-   (o plano substituído volta no próximo dia de academia — nenhum some);
-   dia leve/recovery/técnica/corrida leve mantém a academia; descanso
-   do curso = sem academia (fila também pausa).
-   Adaptador mínimo (marcado): se o núcleo ganhar buildCyclePlan
-   (CURSO-01, devolvendo gymPlan por dia), usa ele; senão deriva do
-   WEEK_LAYOUT + início do ciclo. Lê o estado Navy do localStorage
-   direto (o NT só carrega ao abrir a aba Navy) — sem tocar no NT. */
-const NAVY_STRONG_KINDS = { push_strong: 1, push_two_min: 1, run_800: 1, prt: 1 };
+/* ================= CURSO NAVY × ACADEMIA =================
+   Regra do Antonio: o peso A–F fica INTEIRO todo dia e o PRT soma como
+   extra depois (fechamento) — nenhum dia Navy substitui a academia.
+   Fonte única do dia/semana (Frente 3): âncora = dia do diagnóstico
+   (antes dele, dia em que o ciclo foi criado) e NavyCore.cycleDayFor —
+   exatamente a mesma conta do painel e do Meu ciclo. Lê o estado Navy
+   do localStorage direto (o NT só carrega ao abrir a aba Navy). */
 const NAVY_KIND_LABEL = {
   prt: 'PRT simulado', push_strong: 'Flexão forte', push_two_min: 'Blocos de 2 min',
   run_800: 'Tiros de 800 m', push_technique: 'Flexão técnica', long_run: 'Corrida leve longa',
@@ -410,22 +406,21 @@ function navyCourseState() {
     return state;
   } catch (e) { return null; }
 }
-function navyModeOf(kind) {
-  if (NAVY_STRONG_KINDS[kind]) return 'strong';
-  if (kind === 'rest') return 'rest';
-  return 'light';
+function navyAnchorISO(st) {
+  const valid = (st.tests || []).filter(t => t && t.is_valid !== false && t.pushups != null && t.taken_on)
+    .slice().sort((a, b) => (a.taken_on < b.taken_on ? -1 : 1));
+  const diag = valid.find(t => t.kind === 'diagnostic') || valid[0] || null;
+  return NavyCore.cycleAnchorISO(
+    String(st.cycle.created_at || '').slice(0, 10), diag ? diag.taken_on : null);
 }
 function navyDayFor(dateISO) {
   const st = navyCourseState();
-  if (!st || !dateISO || typeof NavyCore === 'undefined') return null;
-  const startISO = String(st.cycle.created_at || '').slice(0, 10);
-  if (!startISO) return null;
-  const days = Math.round((new Date(dateISO + 'T12:00:00') - new Date(startISO + 'T12:00:00')) / 864e5);
-  if (days < 0 || days >= 35) return null; // ciclo de 5 semanas
-  const week = Math.floor(days / 7) + 1;
-  const dow = (new Date(dateISO + 'T12:00:00').getDay() + 6) % 7; // Seg = 0
-  const kind = NavyCore.WEEK_LAYOUT[week][dow];
-  return { week, kind, mode: navyModeOf(kind), gymPlan: null, done: navyDoneOn(st, dateISO) };
+  if (!st || !dateISO || typeof NavyCore === 'undefined' || !NavyCore.cycleDayFor) return null;
+  const anchor = navyAnchorISO(st);
+  if (!anchor) return null;
+  const c = NavyCore.cycleDayFor(anchor, dateISO);
+  if (!c || c.phase !== 'in') return null; // antes do diagnóstico / ciclo encerrado
+  return { week: c.week, kind: c.kind, dayIndex: c.dayIndex, done: navyDoneOn(st, dateISO) };
 }
 function navyDoneOn(st, dateISO) {
   return (st.sessions || []).some(s => s && s.planned_on === dateISO && s.status === 'done')
@@ -681,6 +676,9 @@ function fechAfterChange(restSec, restLabel) {
 function fechSetDone(i, n, done) {
   const FC = FechamentoCore, { f, state: st } = _fech;
   const es = st.ex[i];
+  const wasAllDone = FC.allDone(st);
+  const wasWeekComplete = (!wasAllDone && typeof ntWeekWasComplete === 'function')
+    ? ntWeekWasComplete(_fech.navy.week) : false;
   es.done[n] = done;
   es.finishedAt = FC.exDone(st, i) ? Date.now() : null;
   if (!done) { fechAfterChange(0); return; }
@@ -688,6 +686,12 @@ function fechSetDone(i, n, done) {
   const restLabel = 'Fechamento · próxima: ' +
     (next.type === 'serie' ? f.exercises[next.exIdx].name + ' ' + (next.setIdx + 1) : next.label.replace(/^Começar /, ''));
   fechAfterChange(FC.allDone(st) ? 0 : (f.exercises[i].restSec || 0), restLabel);
+  // comemoração (Frente 3): só na transição pra tudo feito — âncora
+  // dourada + vibração, via navytest.js; semana completa vence sessão
+  if (!wasAllDone && FC.allDone(st) && typeof ntCelebrateFechamento === 'function') {
+    ntCelebrateFechamento(_fech.navy.week, wasWeekComplete,
+      'Fechamento feito ⚓', f.title + ' · ' + f.minutesLabel + ' — extra depois do peso');
+  }
 }
 function fechAction() {
   const FC = FechamentoCore, { f, state: st } = _fech;

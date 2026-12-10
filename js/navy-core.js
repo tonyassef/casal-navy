@@ -116,11 +116,10 @@
 
   // ---------- Plano completo do curso (5 semanas × 7 dias) ----------
   // A tela consome esta estrutura pronta: cada dia já traz os exercícios Navy
-  // com séries/alvos/descansos e a mescla com a academia. Dia Navy forte
-  // substitui a academia SEM consumir a fila; o próximo dia de academia pega
-  // o próximo rótulo da fila, então nenhum plano da rotação some.
-  var COURSE_STRONG_KINDS = { prt: true, push_strong: true, push_two_min: true, run_800: true };
-  var COURSE_GYM_KINDS = { push_technique: true, recovery: true, long_run: true, light: true };
+  // com séries/alvos/descansos e a mescla com a academia. Regra do Antonio
+  // (Frente 3): o peso A–F fica INTEIRO todo dia e o PRT soma como extra
+  // depois — nenhum dia Navy substitui a academia, então a fila A–F anda
+  // todo dia do ciclo, na ordem, sem pausa.
   var COURSE_DAY_TITLES = {
     prt: 'PRT simulado', push_strong: 'Flexão forte + prancha',
     push_technique: 'Flexão técnica + prancha', push_two_min: 'Blocos de 2 min + prancha',
@@ -276,9 +275,9 @@
         var dayIndex = (week - 1) * 7 + offset;
         var date = courseDateISO(startDate, dayIndex);
         var kind = WEEK_LAYOUT[week][offset];
-        var replaced = !!COURSE_STRONG_KINDS[kind];
+        var replaced = false; // peso nunca é substituído (Frente 3)
         var gymPlan = null;
-        if (COURSE_GYM_KINDS[kind] && queue.length) {
+        if (queue.length) {
           gymPlan = queue[gymCursor % queue.length];
           gymCursor++;
         }
@@ -315,6 +314,128 @@
       },
       weeks: weeks, days: days,
     };
+  }
+
+
+  // ---------- Jornada (Frente 3): âncora, fonte única do dia, progresso ----------
+  // O ciclo começa no DIA DO DIAGNÓSTICO (defeito 4): antes dele, a âncora
+  // provisória é o dia em que o ciclo foi criado (dia 0 = diagnóstico a
+  // fazer). Painel, Meu ciclo e o fechamento da Hoje leem TODOS daqui
+  // (defeito 2): mesmo dia/semana/tipo em qualquer tela, mesmo com o
+  // ciclo criado no meio da semana — nada de ancorar na segunda anterior.
+  function validISODate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    if (!m) return null;
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
+    return m[1] + '-' + m[2] + '-' + m[3];
+  }
+  function daysBetweenISO(fromISO, toISO) {
+    var a = validISODate(fromISO), b = validISODate(toISO);
+    if (!a || !b) return null;
+    var pa = a.split('-'), pb = b.split('-');
+    return Math.round((Date.UTC(+pb[0], +pb[1] - 1, +pb[2]) -
+      Date.UTC(+pa[0], +pa[1] - 1, +pa[2])) / 86400000);
+  }
+  function cycleAnchorISO(createdISO, diagnosticISO) {
+    return validISODate(diagnosticISO) || validISODate(createdISO);
+  }
+  // Dia do ciclo pra uma data: { dayIndex, week, offset, kind, phase }.
+  // phase: 'before' (antes da âncora) | 'in' (dentro das 5 semanas) |
+  // 'after' (ciclo encerrado). week sempre 1..5 (clamp) pra prescrição.
+  function cycleDayFor(anchorISO, dateISO) {
+    var anchor = validISODate(anchorISO), date = validISODate(dateISO);
+    if (!anchor || !date) return null;
+    var dayIndex = daysBetweenISO(anchor, date);
+    var phase = dayIndex < 0 ? 'before' : (dayIndex >= 35 ? 'after' : 'in');
+    var week = Math.min(5, Math.max(1, Math.floor(dayIndex / 7) + 1));
+    var offset = ((dayIndex % 7) + 7) % 7;
+    return {
+      anchor: anchor, date: date, dayIndex: dayIndex, week: week,
+      offset: offset, phase: phase,
+      kind: phase === 'in' ? WEEK_LAYOUT[week][offset] : null,
+    };
+  }
+  // Progresso do curso (defeito 5): a barra SÓ anda com treino feito.
+  // doneDates = datas ISO com sessão/teste registrado; contam uma vez só
+  // e só em dia de treino planejado (descanso não conta, extra fora do
+  // plano não infla). Sem treino feito, 0% pra sempre — o calendário
+  // sozinho nunca chega a 100%.
+  function trainingProgress(anchorISO, doneDates) {
+    var anchor = validISODate(anchorISO);
+    var weeks = [];
+    var total = 0, done = 0;
+    var doneSet = {};
+    (doneDates || []).forEach(function (iso) {
+      var d = validISODate(iso);
+      if (d) doneSet[d] = true;
+    });
+    for (var week = 1; week <= 5; week++) {
+      var wTotal = 0, wDone = 0;
+      for (var offset = 0; offset < 7; offset++) {
+        if (WEEK_LAYOUT[week][offset] === 'rest') continue;
+        wTotal++;
+        if (anchor && doneSet[courseDateISO(anchor, (week - 1) * 7 + offset)]) wDone++;
+      }
+      weeks.push({ week: week, done: wDone, total: wTotal, complete: wTotal > 0 && wDone >= wTotal });
+      total += wTotal; done += wDone;
+    }
+    return {
+      done: done, total: total,
+      pct: total ? Math.round(done / total * 100) : 0,
+      weeks: weeks,
+      complete: total > 0 && done >= total,
+    };
+  }
+  // Próximo degrau da tabela oficial acima da marca atual (null no topo).
+  function nextStep(event, value) {
+    var table = { pushups: F30_34.pushups, plank: F30_34.plank, run: F30_34.run }[event];
+    if (!table || !isFinite(value)) return null;
+    for (var i = 0; i < table.length; i++) {
+      var reached = event === 'run' ? value <= table[i] : value >= table[i];
+      if (!reached) {
+        return {
+          pts: F30_34.pts[i], target: table[i],
+          missing: event === 'run' ? value - table[i] : table[i] - value,
+        };
+      }
+    }
+    return null;
+  }
+  function goalReached(t) {
+    var sc = scoreTest(t);
+    return [sc.pushups, sc.plank, sc.run].every(function (v) { return v !== null && v >= GOAL_POINTS; });
+  }
+  // "O que falta" falando com ela (você), nunca terceira pessoa/veredito.
+  function missingGoalText(t) {
+    var miss = missingTo(t, GOAL_POINTS);
+    var parts = [];
+    if (miss.pushupsReps) parts.push(miss.pushupsReps + (miss.pushupsReps === 1 ? ' flexão' : ' flexões'));
+    if (miss.plankSec) parts.push(miss.plankSec + 's de prancha');
+    if (miss.runSec) parts.push(miss.runSec + 's na corrida');
+    if (!parts.length) return 'Você bateu a meta de 60 nas três provas ⚓';
+    var list = parts.length === 1 ? parts[0]
+      : parts.slice(0, -1).join(', ') + ' e ' + parts[parts.length - 1];
+    return (parts.length === 1 && miss.pushupsReps === 1 ? 'Falta ' : 'Faltam ') +
+      list + ' pra sua meta de 60.';
+  }
+  // Ganho vs diagnóstico (positivo = melhorou nas três).
+  function gainVsDiagnostic(current, diagnostic) {
+    if (!current || !diagnostic) return null;
+    return {
+      pushups: current.pushups - diagnostic.pushups,
+      plankSec: current.plankSec - diagnostic.plankSec,
+      runSec: diagnostic.runSec - current.runSec,
+    };
+  }
+  function comparisonLines(current, diagnostic) {
+    if (!current || !diagnostic) return [];
+    return [
+      current.pushups + (current.pushups === 1 ? ' flexão' : ' flexões') +
+        ' — no diagnóstico ' + (diagnostic.pushups === 1 ? 'era 1' : 'eram ' + diagnostic.pushups),
+      'prancha ' + fmtTime(current.plankSec) + ' — no diagnóstico era ' + fmtTime(diagnostic.plankSec),
+      'corrida ' + fmtTime(current.runSec) + ' — no diagnóstico era ' + fmtTime(diagnostic.runSec),
+    ];
   }
 
   // ---------- Fechamento PRT (extra/cardio DEPOIS do peso A–F) ----------
@@ -394,6 +515,11 @@
     scorePushups: scorePushups, scorePlank: scorePlank, scoreRun: scoreRun, scoreTest: scoreTest,
     missingTo: missingTo, prescribeWeek: prescribeWeek, adjustSession: adjustSession, buildCyclePlan: buildCyclePlan,
     WEEK_LAYOUT: WEEK_LAYOUT, elapsedSec: elapsedSec, remainingSec: remainingSec,
+    validISODate: validISODate, daysBetweenISO: daysBetweenISO,
+    cycleAnchorISO: cycleAnchorISO, cycleDayFor: cycleDayFor,
+    trainingProgress: trainingProgress, nextStep: nextStep,
+    goalReached: goalReached, missingGoalText: missingGoalText,
+    gainVsDiagnostic: gainVsDiagnostic, comparisonLines: comparisonLines,
     PLANK_VOICE_MARKS: PLANK_VOICE_MARKS, runLapTargets: runLapTargets, fmtTime: fmtTime,
     fechamentoFor: fechamentoFor,
   };
