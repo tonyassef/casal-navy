@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v70'; // exibida na tela Conta
+const APP_VERSION = 'v97'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -200,6 +200,15 @@ function clearDraft() { S.draft = null; Store.clearDraft(); }
 
 /* ---------- boot ---------- */
 async function boot() {
+  // tocar na notificação leva ao recado (defeito 4): o SW manda o id por
+  // mensagem (app aberto) ou pelo hash do link (app fechado).
+  window.addEventListener('hashchange', () => { if (Store.user) handleDeepLink(); });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', e => {
+      const d = e.data || {};
+      if (d.type === 'open-note' && Store.user) openRecados(d.noteId || null);
+    });
+  }
   const logged = await Store.boot().catch(() => false);
   initRestDrag();
   resumeRestTimer(); // timer que estava rodando quando o app fechou/minimizou
@@ -305,8 +314,23 @@ async function enterApp() {
   const n = S.plan.days.length || 1;
   S.todayIdx = computeTodayIdx(); // fixo por dia; anda so no dia seguinte ao treino feito
   if (S.draft && S.draft.logDate !== S.todayDate) { /* mantem rascunho de outro dia */ }
+  // abrir o app NÃO marca recado como lido (defeito 3): a conversa só
+  // conta como aberta quando a pessoa entra nela nesta sessão.
+  _recadosOpened = false;
   renderHoje(); renderHistorico(); renderPlano(); renderConta(); renderCalendario(); renderRecados(); renderDesafios(); renderAlbum(); renderNavy();
   showScreen('hoje');
+  // conversa viva: nome do parceiro, polling leve e link da notificação
+  try {
+    Store.getPair().then(p => {
+      if (p && p.partner_name) {
+        S.partnerName = p.partner_name;
+        if (S.screen === 'recados') renderRecados();
+      }
+    }).catch(() => {});
+  } catch (e) {}
+  evaluateSealedTransitions();
+  startNotesPolling();
+  handleDeepLink();
   // Sessão morta (refresh recusado no boot): o app abriu com o cache,
   // mas nada que escreve vai passar — avisa UMA vez, na entrada.
   if (Store.sessionDead) {
@@ -2243,6 +2267,15 @@ async function finishWorkout() {
       const k = normName(e.name), w = maxLoad(e.weight);
       if (k && w != null && (!prevPRs[k] || w > prevPRs[k].w)) newPRs.push({ name: e.name, w });
     });
+    // cartão de conquista na conversa dos Recados (só número real salvo)
+    postWinCard({
+      key: 'gym-' + summary.log_date, d: summary.log_date,
+      title: 'Treino concluído', label: summary.day_label,
+      vol: summary.volume_lbs || null, dur: summary.duration_min || null,
+      ex: summary.exercises_count || null, streak: streak || null,
+      extra: newPRs.length
+        ? '🏆 Recorde: ' + newPRs.map(p => p.name + ' ' + p.w + ' lbs').join(' · ') : null,
+    });
     // o plano de hoje continua o mesmo; a rotação só anda amanhã
     S.todayIdx = computeTodayIdx();
     const nn = S.plan.days.length || 1;
@@ -3458,12 +3491,21 @@ function renderPlano() {
 $('#btn-plan-edit').addEventListener('click', () => { S.editPlan = !S.editPlan; renderPlano(); });
 
 /* ================= CONTA ================= */
-/* ================= MURAL DO DIA + MÍDIA NOS RECADOS 📌 ================= */
-// A mídia fica no bucket privado "recado-media" do Supabase — só o casal vê.
-// _noteMedia guarda o anexo aguardando envio no formulário.
+/* ================= RECADOS: CONVERSA DO CASAL 💌 (Frente 2, v97) =================
+   A aba virou conversa: balões, compositor fixo, lacrado, guardados,
+   incentivo rápido, cartão de conquista e áudio. Persistência sem
+   migração (ver js/recados-core.js): metadados no marcador da mensagem,
+   guardados/fixado na meta do próprio perfil, mídia no bucket de sempre
+   (miniatura leve ao lado da foto; arquivo cheio só ao tocar).
+   Coach continua como terceira sub-aba (caminho menos invasivo: nada do
+   Coach muda). O Mural antigo virou Guardados — nenhum dado apagado. */
 const _mediaURLs = new Map();
-let _noteMedia = null;
 let _sendingNote = false; // trava anti-duplicidade no envio de recados
+const RC = () => (typeof RecadosCore !== 'undefined' ? RecadosCore : null);
+function parseNoteSafe(n) {
+  const rc = RC();
+  return rc ? rc.parseNote(n) : { kind: 'plain', text: String((n && n.message) || ''), meta: null };
+}
 // escolhe um mimeType de vídeo que o aparelho suporta (mp4 primeiro: roda no iPhone e no Android)
 function pickVideoMime() {
   const cands = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
@@ -3479,13 +3521,144 @@ function getVideoMime() {
   if (_videoMime.v === null) _videoMime.v = pickVideoMime();
   return _videoMime.v;
 }
-
-function wireRecSeg() {
-  $$('#recados-content [data-rm]').forEach(b => b.addEventListener('click', () => {
-    S.recMode = b.dataset.rm; renderRecados();
-  }));
+function pickAudioMime() {
+  const cands = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+  try {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported) {
+      for (const c of cands) if (MediaRecorder.isTypeSupported(c)) return c;
+    }
+  } catch (e) {}
+  return '';
 }
 
+/* ---- estado do compositor: sobrevive a qualquer re-render da conversa.
+   É a correção estrutural dos defeitos 1 e 2 (anexo/reação apagando o
+   texto): o rascunho mora aqui, não só no textarea. ---- */
+const _composer = { text: '', replyTo: null, media: null, sealed: null };
+let _recadosOpened = false;   // conversa aberta NESTA sessão (defeito 3)
+let _recPollT = null, _recRefreshing = false, _recSig = '';
+const _sealedClosedSeen = new Set(); // lacrados vistos fechados nesta sessão
+
+function myId() { return String(Store.user && Store.user.id); }
+function firstName(name) { return String(name || '').trim().split(/\s+/)[0] || ''; }
+function partnerDisplayName() {
+  // apelido do casal primeiro ("Eliza"/"Antonio", não o nome completo)
+  const nick = partnerDefault();
+  if (nick) return nick;
+  if (S.partnerName) return firstName(S.partnerName);
+  const theirs = (S.notes || []).find(n => String(n.from_user_id) !== myId() && n.from_name);
+  if (theirs) return firstName(theirs.from_name);
+  const ck = (S.checkins || []).find(c => String(c.user_id) !== myId() && c.user_name);
+  if (ck) return firstName(ck.user_name);
+  return 'seu amor';
+}
+function partnerToName() { return partnerDefault() || partnerDisplayName(); }
+function articleFor(name) {
+  if (/^(eliza|elizama)/i.test(name || '')) return 'a ';
+  if (/^(antonio|tony)/i.test(name || '')) return 'o ';
+  return '';
+}
+function composerPlaceholder() {
+  const name = partnerDisplayName();
+  return 'Escreva para ' + articleFor(name) + name + '…';
+}
+
+/* ---- guardados / fixado / lacrados abertos: meta do próprio perfil ---- */
+function recMeta() {
+  S.meta = S.meta || {};
+  if (!S.meta.recados) {
+    let local = null;
+    try { local = JSON.parse(localStorage.getItem('cn_recados_meta_' + myId()) || 'null'); } catch (e) {}
+    S.meta.recados = local || { saved: [], pinned: null, opened: [], pushOpened: [] };
+  }
+  const r = S.meta.recados;
+  r.saved = r.saved || []; r.opened = r.opened || []; r.pushOpened = r.pushOpened || [];
+  if (r.pinned === undefined) r.pinned = null;
+  return r;
+}
+let _recMetaT = null;
+function persistRecMeta() {
+  const r = recMeta();
+  const uid = myId();
+  try { localStorage.setItem('cn_recados_meta_' + uid, JSON.stringify(r)); } catch (e) {}
+  clearTimeout(_recMetaT);
+  _recMetaT = setTimeout(async () => {
+    if (myId() !== uid) return; // trocou de perfil no meio: não grava no outro
+    try {
+      // relê a meta fresca antes de gravar: não atropela o rascunho do
+      // treino (meta.draft) que outro fluxo possa ter salvo no meio.
+      const fresh = await Store.getMeta();
+      fresh.recados = r;
+      S.meta = fresh;
+      await Store.saveMeta(fresh);
+    } catch (e) { /* espelho local já guardou */ }
+  }, 400);
+}
+
+/* ---- lacrado: contexto de abertura (eventos de QUEM RECEBE) ---- */
+function myTestDate() {
+  try {
+    const st = navyCourseState();
+    if (st && st.cycle && st.cycle.test_date) return st.cycle.test_date;
+  } catch (e) {}
+  return null;
+}
+function sealedCtxFor(n) {
+  const recipientId = String(n.from_user_id) === myId() ? null : myId(); // null = parceiro
+  const isRecipient = id => recipientId ? String(id) === recipientId : String(id) !== myId();
+  const ck = (S.checkins || []).filter(c => isRecipient(c.user_id));
+  return {
+    now: new Date(),
+    createdAt: n.created_at,
+    partnerCheckinAt: ck.filter(c => (c.type || 'in') === 'in').map(c => c.created_at),
+    partnerCheckoutAt: ck.filter(c => c.type === 'out').map(c => c.created_at),
+    partnerSummaryAt: (S.summaries || []).filter(s => isRecipient(s.user_id))
+      .map(s => s.created_at || (s.log_date ? s.log_date + 'T23:59:00' : null)).filter(Boolean),
+    testDate: recipientId ? myTestDate() : null,
+    opened: recMeta().opened.includes(String(n.id)),
+  };
+}
+function noteView(n) {
+  const parsed = parseNoteSafe(n);
+  let sealedClosed = false, reason = null;
+  if (parsed.kind === 'sealed') {
+    const rc = RC();
+    const st = rc ? rc.sealedState(parsed.meta, sealedCtxFor(n)) : { open: false, reason: 'waiting' };
+    sealedClosed = !st.open;
+    reason = st.reason;
+  }
+  return { parsed, sealedClosed, reason };
+}
+// Detecta lacrado que abriu: registra (não relacra se o evento sair da
+// janela de leitura), avisa quem recebeu e empurra push de quem enviou.
+function evaluateSealedTransitions() {
+  const r = recMeta();
+  let changed = false;
+  (S.notes || []).forEach(n => {
+    const v = noteView(n);
+    if (v.parsed.kind !== 'sealed') return;
+    const id = String(n.id);
+    if (v.sealedClosed) { _sealedClosedSeen.add(id); return; }
+    const wasClosed = _sealedClosedSeen.has(id);
+    if (!r.opened.includes(id)) { r.opened.push(id); changed = true; }
+    if (String(n.from_user_id) !== myId() && wasClosed) {
+      toast('🔓 Um recado lacrado de ' + firstName(n.from_name || partnerDisplayName()) + ' abriu! 💌');
+    }
+    if (String(n.from_user_id) === myId() && !r.pushOpened.includes(id)) {
+      const openedAt = v.reason === 'fallback' ? v.parsed.meta.fb
+        : v.reason === 'datetime' ? v.parsed.meta.at : null;
+      const recent = wasClosed || (openedAt && Date.now() - new Date(openedAt).getTime() < 12 * 3600000);
+      if (recent) {
+        Store.fireNotePush('🔓 Seu recado lacrado abriu — corre pra ver! 💌', n.id);
+      }
+      r.pushOpened.push(id); changed = true;
+    }
+    _sealedClosedSeen.delete(id);
+  });
+  if (changed) persistRecMeta();
+}
+
+/* ---- mídia: miniatura leve, arquivo cheio só ao tocar (defeito 5) ---- */
 async function mediaURL(path) {
   if (!path) return '';
   if (_mediaURLs.has(path)) return _mediaURLs.get(path);
@@ -3495,88 +3668,132 @@ async function mediaURL(path) {
   _mediaURLs.set(path, url);
   return url;
 }
-
-// preenche <img data-mpath> e <video data-mpath> com a URL autenticada;
-// se falhar, mostra botão de tentar de novo com o motivo
-async function hydrateMedia(root) {
-  const els = (root || document).querySelectorAll('[data-mpath]');
-  for (const el of els) {
-    const p = el.getAttribute('data-mpath');
-    if (!p || el.dataset.done) continue;
-    el.dataset.done = '1';
-    try {
-      el.src = await mediaURL(p);
-    } catch (e) {
-      const msg = (e && e.message) || 'falha ao carregar';
-      const b = document.createElement('button');
-      b.className = 'btn small';
-      b.style.marginTop = '8px';
-      b.textContent = '⚠️ Mídia indisponível (' + msg + ') — tocar p/ tentar de novo';
-      b.addEventListener('click', async () => {
-        b.disabled = true; b.textContent = 'Tentando... ⏳';
-        try {
-          _mediaURLs.delete(p);
-          el.src = await mediaURL(p);
-          el.style.display = ''; b.remove();
-        } catch (e2) {
-          b.disabled = false;
-          b.textContent = '⚠️ Mídia indisponível (' + ((e2 && e2.message) || 'falha') + ') — tocar p/ tentar de novo';
-        }
-      });
-      el.style.display = 'none';
-      el.parentNode.insertBefore(b, el.nextSibling);
+let _thumbObserver = null;
+function hydrateThumbs(root) {
+  const els = (root || document).querySelectorAll('img[data-thumb]');
+  const load = async img => {
+    const p = img.getAttribute('data-thumb');
+    if (!p || img.dataset.done) return;
+    img.dataset.done = '1';
+    try { img.src = await mediaURL(p); img.classList.add('on'); }
+    catch (e) { img.classList.add('no-thumb'); /* foto antiga sem miniatura: fica o placeholder, sem baixar a cheia */ }
+  };
+  if (typeof IntersectionObserver !== 'undefined') {
+    if (!_thumbObserver) {
+      _thumbObserver = new IntersectionObserver(entries => {
+        entries.forEach(en => { if (en.isIntersecting) { _thumbObserver.unobserve(en.target); load(en.target); } });
+      }, { rootMargin: '240px' });
     }
+    els.forEach(img => { if (!img.dataset.done) _thumbObserver.observe(img); });
+  } else {
+    els.forEach(load); // sem observer: só miniaturas (leves), nunca a cheia
   }
 }
-
-function mediaHTML(n) {
-  if (!n || !n.media_path) return '';
+// miniatura de foto nova, gerada no aparelho (máx 320px, jpeg)
+async function makeThumb(file) {
+  try {
+    let bmp = null;
+    if (typeof createImageBitmap !== 'undefined') bmp = await createImageBitmap(file);
+    else {
+      bmp = await new Promise((res, rej) => {
+        const img = new Image();
+        img.onload = () => res(img); img.onerror = rej;
+        img.src = URL.createObjectURL(file);
+      });
+    }
+    const w = bmp.width, h = bmp.height;
+    if (!w || !h) return null;
+    const scale = Math.min(1, 320 / Math.max(w, h));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(w * scale));
+    cv.height = Math.max(1, Math.round(h * scale));
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    return await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.72));
+  } catch (e) { return null; }
+}
+function mediaTileHTML(n) {
+  if (!n.media_path) return '';
+  if (n.media_type === 'photo') {
+    const rc = RC();
+    const tp = rc ? rc.thumbPath(n.media_path) : '';
+    return `<button type="button" class="chat-media" data-media="${esc(n.id)}" aria-label="Ver foto">
+      <img data-thumb="${esc(tp)}" alt="foto do recado"><span class="chat-media-tag">📷 toque pra ver</span></button>`;
+  }
   if (n.media_type === 'video') {
-    return `<video data-mpath="${esc(n.media_path)}" controls playsinline preload="metadata" class="note-media"></video>`;
+    return `<button type="button" class="chat-media video" data-media="${esc(n.id)}" aria-label="Assistir vídeo">
+      <span class="chat-play">▶</span><span class="chat-media-tag">🎥 vídeo — toque pra assistir</span></button>`;
   }
-  return `<img data-mpath="${esc(n.media_path)}" class="note-media" alt="foto do recado">`;
+  if (n.media_type === 'audio') {
+    return `<div class="chat-audio" data-audio-box="${esc(n.id)}">
+      <button type="button" class="chat-audio-btn" data-audio-play="${esc(n.id)}" aria-label="Ouvir áudio">▶</button>
+      <span>🎙️ Áudio</span></div>`;
+  }
+  return '';
+}
+async function openMediaViewer(n) {
+  openModal(`<h3>${n.media_type === 'video' ? '🎥 Vídeo' : n.media_type === 'audio' ? '🎙️ Áudio' : '📷 Foto'}</h3>
+    <div class="sub">Carregando… ⏳</div><div id="media-view"></div>
+    <button class="btn" id="media-close">Fechar</button>`);
+  $('#media-close').addEventListener('click', closeModal);
+  try {
+    const url = await mediaURL(n.media_path);
+    const box = $('#media-view'); if (!box) return;
+    const sub = document.querySelector('#modal-card .sub'); if (sub) sub.remove();
+    box.innerHTML = n.media_type === 'video'
+      ? `<video src="${url}" controls autoplay playsinline class="note-media"></video>`
+      : n.media_type === 'audio'
+        ? `<audio src="${url}" controls autoplay style="width:100%"></audio>`
+        : `<img src="${url}" class="note-media" alt="foto do recado">`;
+  } catch (e) {
+    const box = $('#media-view');
+    if (box) box.innerHTML = `<div class="sub">⚠️ Não consegui baixar a mídia (${esc(e.message || 'falha')}).</div>
+      <button class="btn primary" id="media-retry">Tentar de novo</button>`;
+    const rt = $('#media-retry');
+    if (rt) rt.addEventListener('click', () => { _mediaURLs.delete(n.media_path); openMediaViewer(n); });
+  }
 }
 
-// Mural do dia: os recados de hoje do casal num painel só, com foto e vídeo.
-function renderMural(seg) {
-  const myId = String(Store.user && Store.user.id);
-  const today = (S.notes || []).filter(n => !n.parent_id && isTodayISO(n.created_at));
-  const reps = id => (S.notes || []).filter(n => String(n.parent_id) === String(id) && isTodayISO(n.created_at));
-  const who = id => String(id) === myId ? 'Você' : null;
-  const card = n => `<div class="card mural-card">
-      <div class="note-head"><b>💌 ${esc(who(n.from_user_id) || n.from_name || 'Seu amor')}</b><span>${esc(fmtDT(n.created_at))}</span></div>
-      <div class="note-msg">${esc(n.message)}</div>
-      ${mediaHTML(n)}
-      ${reps(n.id).map(r => `<div class="mural-rep"><b>${esc(who(r.from_user_id) || r.from_name || 'Seu amor')}:</b> ${esc(r.message)}${mediaHTML(r)}</div>`).join('')}
-    </div>`;
-  $('#recados-content').innerHTML = seg + `<div class="card"><h3>📌 Mural de hoje 💕</h3>
-    <div class="sub">Os recados de hoje ficam salvos aqui — com foto e vídeo. 💌</div>
-    <div id="mural-list">${today.length ? today.map(card).join('') : '<div class="sub" style="text-align:center;padding:16px 0">Nenhum recado hoje ainda. Manda o primeiro! 💌</div>'}</div>
-  </div>`;
-  wireRecSeg();
-  hydrateMedia($('#recados-content'));
-}
-
-/* ================= RECADOS ================= */
-// Cartao de ativacao das notificacoes push (pra recado chegar na hora, com app fechado)
-function pushCard() {
+/* ---- banner de notificações: compacto, dispensável, dica iPhone só no iPhone ---- */
+function pushDismissKey() { return 'cn_push_dismiss_' + myId(); }
+function pushBannerHTML() {
   if (Store.mode !== 'cloud') return '';
-  if (!Store.pushSupported())
-    return `<div class="card push-card"><div class="sub">📵 Este aparelho/navegador não suporta notificações push.</div></div>`;
+  try { if (localStorage.getItem(pushDismissKey())) return ''; } catch (e) {}
+  const ios = typeof isiPhone === 'function' && isiPhone();
+  const standalone = (typeof navigator !== 'undefined' && navigator.standalone) ||
+    (typeof matchMedia !== 'undefined' && matchMedia('(display-mode: standalone)').matches);
+  const iosHint = (ios && !standalone)
+    ? `<div class="push-hint">No iPhone: Safari → Compartilhar → Adicionar à Tela de Início 📲</div>` : '';
+  const x = `<button type="button" class="push-x" id="push-dismiss" aria-label="Dispensar">✕</button>`;
+  if (!Store.pushSupported()) {
+    if (!ios) return '';
+    return `<div class="push-banner"><span>🔔 Pra receber os recados na hora, instala o app na Tela de Início.</span>${x}${iosHint}</div>`;
+  }
   const perm = Store.pushPermission();
-  const iosHint = `<div class="sub hint-ios">No iPhone: adiciona o app à Tela de Início primeiro (Safari → Compartilhar → Adicionar à Tela de Início) 📲</div>`;
-  if (perm === 'granted')
-    return `<div class="card push-card"><div class="sub">🔔 <b>Notificações ativadas neste aparelho</b> — os recadinhos chegam na hora, mesmo com o app fechado. 💌</div></div>`;
-  if (perm === 'denied')
-    return `<div class="card push-card"><div class="sub">🔕 Notificações bloqueadas neste aparelho. Libera nas configurações do navegador/celular e volta aqui.</div>${iosHint}</div>`;
-  return `<div class="card push-card">
-    <div class="sub">Quer receber os recadinhos <b>na hora</b>, mesmo com o app fechado?</div>
-    <button class="btn primary" id="push-enable">🔔 Ativar notificações</button>
-    ${iosHint}
-  </div>`;
+  if (perm === 'granted') return '';
+  if (perm === 'denied') {
+    return `<div class="push-banner"><span>🔕 Notificações bloqueadas neste aparelho — libera nas configurações pra receber os recados na hora.</span>${x}${iosHint}</div>`;
+  }
+  return `<div class="push-banner"><span>🔔 Receber os recadinhos <b>na hora</b>, mesmo com o app fechado?</span>
+    <button type="button" class="push-on" id="push-enable">Ativar</button>${x}${iosHint}</div>`;
 }
+function wirePushBanner() {
+  const x = $('#push-dismiss');
+  if (x) x.addEventListener('click', () => {
+    try { localStorage.setItem(pushDismissKey(), '1'); } catch (e) {}
+    renderRecados();
+  });
+  const pe = $('#push-enable');
+  if (pe) pe.addEventListener('click', async () => {
+    pe.disabled = true; pe.textContent = 'Ativando…';
+    try { await Store.enablePush(); toast('Notificações ativadas! 🔔💌'); renderRecados(); }
+    catch (e) { pe.disabled = false; pe.textContent = 'Ativar'; toast(e.message || 'Não deu pra ativar 😕'); }
+  });
+}
+
 const REACT_EMOJIS = ['❤️', '😂', '🔥', '💪', '😮', '👏', '🥰'];
-/* ================= COACH JARVIS 💬 ================= */
+const QUICK_CHEERS = ['💪 Força, amor!', '❤️ Orgulho de você', '🔥 Arrasa!'];
+
+/* ================= COACH JARVIS 💬 (inalterado) ================= */
 // Chat em tempo real com o coach (via Edge Function coach-chat).
 // O histórico fica neste aparelho, separado por usuário.
 function coachKey() { return 'coachchat.' + (Store.user && Store.user.id); }
@@ -3674,225 +3891,762 @@ async function coachApplyAction(a) {
   } catch (e) { toast('Não consegui alterar o plano 😕'); }
 }
 
-/* ================= RECADOS ================= */
-function renderRecados() {
-  markAllNotesSeen(); // avisos vistos: somem do banner do Hoje
-  const rmode = S.recMode || 'recados';
-  const seg = `<div class="seg"><button data-rm="recados" class="${rmode === 'recados' ? 'active' : ''}">💌 Recados</button><button data-rm="mural" class="${rmode === 'mural' ? 'active' : ''}">📌 Mural</button><button data-rm="coach" class="${rmode === 'coach' ? 'active' : ''}">💬 Coach</button></div>`;
-  if (rmode === 'coach') { renderCoach(seg); return; }
-  if (rmode === 'mural') { renderMural(seg); return; }
-  const myId = String(Store.user && Store.user.id);
-  const tops = (S.notes || []).filter(n => !n.parent_id);
-  const mine = tops.filter(n => String(n.from_user_id) === myId);
-  const received = tops.filter(n => String(n.from_user_id) !== myId);
-  const repliesOf = id => (S.notes || []).filter(n => String(n.parent_id) === String(id));
-  const reactsOf = id => (S.reactions || []).filter(r => String(r.note_id) === String(id));
-  // linha de curtidas com contagem; tocar alterna a sua
-  const reactionsRow = n => {
-    const rs = reactsOf(n.id);
-    if (!rs.length) return '';
-    const groups = {};
-    rs.forEach(r => { (groups[r.emoji] = groups[r.emoji] || []).push(r); });
-    return `<div class="reactions">` + Object.keys(groups).map(e => {
-      const g = groups[e];
-      const iReacted = g.some(r => String(r.user_id) === myId);
-      const names = g.map(r => r.user_name).filter(Boolean).join(', ');
-      return `<button class="react-chip${iReacted ? ' on' : ''}" data-react="${esc(n.id)}" data-emoji="${esc(e)}" title="${esc(names)}">${esc(e)} ${g.length}</button>`;
-    }).join('') + `</div>`;
-  };
-  const reactPicker = n => `<div class="react-picker hidden" id="rp-${esc(n.id)}">${
-    REACT_EMOJIS.map(e => `<button class="react-opt" data-react="${esc(n.id)}" data-emoji="${esc(e)}">${e}</button>`).join('')
-  }</div>`;
-  const actionsRow = (n, withReply) => {
-    const canDel = String(n.from_user_id) === myId;
-    return `<div class="note-actions">
-      ${withReply ? `<button class="linklike" data-reply-toggle="${esc(n.id)}">↩️ responder</button>` : ''}
-      <button class="linklike" data-react-toggle="${esc(n.id)}">😊 curtir</button>
-      ${canDel ? `<button class="linklike danger" data-del="${esc(n.id)}">apagar</button>` : ''}
-    </div>`;
-  };
-  const replyCard = r => `<div class="note reply">
-      <div class="note-head"><b>↩️ ${esc(r.from_name || '❤️')}</b><span>${esc(fmtDT(r.created_at))}</span></div>
-      <div class="note-msg">${esc(r.message)}</div>
-      ${mediaHTML(r)}
-      ${reactionsRow(r)}
-      ${actionsRow(r, false)}
-      ${reactPicker(r)}
-    </div>`;
-  const noteCard = n => {
-    const canDel = String(n.from_user_id) === myId;
-    const toName = String(n.from_user_id) === myId ? (n.to_name || partnerDefault()) : (n.from_name || '❤️');
-    return `<div class="note ${canDel ? 'sent' : 'got'}">
-      <div class="note-head"><b>💌 ${esc(n.from_name || '❤️')}</b><span>${esc(fmtDT(n.created_at))}</span></div>
-      <div class="note-msg">${esc(n.message)}</div>
-      ${mediaHTML(n)}
-      ${reactionsRow(n)}
-      ${actionsRow(n, true)}
-      ${reactPicker(n)}
-      <div class="reply-form hidden" id="rf-${esc(n.id)}">
-        <textarea rows="2" maxlength="500" placeholder="Responder pra ${esc(toName)}…"></textarea>
-        <button class="btn small primary" data-reply-send="${esc(n.id)}">Responder ↩️</button>
-      </div>
-      ${repliesOf(n.id).map(replyCard).join('')}
-    </div>`;
-  };
-  $('#recados-content').innerHTML = `
-    ${seg}
-    ${pushCard()}
-    <div class="card note-form">
-      <h3>Escrever recadinho 💕</h3>
-      <div class="sub">Com as notificações ativadas, ela(e) recebe push no celular na hora 📲 — e o recado também aparece aqui e no topo do treino de hoje.</div>
-      <label class="lbl">Para quem</label>
-      <input id="note-to" placeholder="Ex: Eliza" value="${esc(partnerDefault())}" maxlength="40">
-      <label class="lbl">Mensagem</label>
-      <textarea id="note-msg" rows="3" maxlength="500" placeholder="Escreve algo fofo pra motivar... 🥰"></textarea>
-      <div class="chips">${NOTE_IDEAS.map(t => `<button class="chip" data-idea="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-      <div class="note-attach">
-        <button class="chip" id="note-photo">📷 Foto</button>
-        <button class="chip" id="note-video">🎥 Vídeo</button>
-        <button class="chip" id="note-videonote">⏺️ Vídeo-note</button>
-        <input type="file" id="note-file-photo" accept="image/*" class="hidden">
-        <input type="file" id="note-file-video" accept="video/*" class="hidden">
-      </div>
-      <div id="note-preview" class="note-preview hidden"></div>
-      <div id="note-rec" class="note-rec hidden">
-        <video id="note-rec-view" autoplay muted playsinline class="note-media"></video>
-        <div class="note-rec-bar"><button class="btn small" id="note-rec-stop">⏹️ Parar</button><span class="sub" id="note-rec-timer">0s</span></div>
-      </div>
-      <button class="btn primary" id="note-send">Enviar recado 💌</button>
+/* ================= CONVERSA ================= */
+function wireRecSeg() {
+  $$('#recados-content [data-rm]').forEach(b => b.addEventListener('click', () => {
+    S.recMode = b.dataset.rm;
+    renderRecados({ scrollBottom: S.recMode === 'recados' });
+  }));
+}
+function recSegHTML(mode) {
+  return `<div class="seg chat-seg">
+    <button data-rm="recados" class="${mode === 'recados' ? 'active' : ''}">💌 Recados</button>
+    <button data-rm="guardados" class="${mode === 'guardados' ? 'active' : ''}">📌 Guardados</button>
+    <button data-rm="coach" class="${mode === 'coach' ? 'active' : ''}">💬 Coach</button></div>`;
+}
+function sortedNotes() {
+  return (S.notes || []).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+}
+function reactionsOf(id) { return (S.reactions || []).filter(r => String(r.note_id) === String(id)); }
+function reactionBadgeHTML(n) {
+  const rs = reactionsOf(n.id);
+  if (!rs.length) return '';
+  const emojis = [...new Set(rs.map(r => r.emoji))];
+  const names = rs.map(r => firstName(r.user_name)).filter(Boolean).join(', ');
+  return `<span class="chat-react" title="${esc(names)}">${emojis.map(esc).join('')}</span>`;
+}
+function quoteHTML(n, byId) {
+  if (!n.parent_id) return '';
+  const p = byId[String(n.parent_id)];
+  if (!p) return `<div class="chat-quote">↩️ Respondendo a um recado</div>`;
+  const v = noteView(p);
+  const who = String(p.from_user_id) === myId() ? 'Você' : firstName(p.from_name || partnerDisplayName());
+  let txt = v.sealedClosed ? '🔒 Recado lacrado'
+    : (v.parsed.text || '').replace(/\s+/g, ' ').slice(0, 90);
+  if (!txt && p.media_type) txt = RC() ? RC().mediaPlaceholder(p.media_type) : '💌';
+  return `<div class="chat-quote"><b>${esc(who)}</b><span>${esc(txt)}</span></div>`;
+}
+function envelopeHTML(n, v, mine) {
+  const rc = RC();
+  const who = partnerDisplayName();
+  const label = rc ? rc.triggerLabel(v.parsed.meta, mine ? partnerDisplayName() : 'você') : '';
+  return `<div class="chat-envelope">
+    <span class="chat-seal" aria-hidden="true">🔒</span>
+    <div class="chat-env-txt"><b>Recado lacrado${mine ? ' pra ' + esc(who) : ' de ' + esc(who)}</b>
+    <span>${esc(label)}</span>
+    ${v.parsed.meta.trig !== 'datetime' && v.parsed.meta.trig !== 'prova'
+      ? '<span class="chat-env-fb">se o momento não acontecer, abre à noite 🌙</span>' : ''}
+    </div></div>`;
+}
+function winCardHTML(n, v, mine) {
+  const m = v.parsed.meta || {};
+  const who = mine ? 'Você' : firstName(n.from_name || partnerDisplayName());
+  const nums = [];
+  if (m.vol) nums.push(Number(m.vol).toLocaleString('pt-BR') + ' lbs');
+  if (m.dur) nums.push(m.dur + ' min');
+  if (m.ex) nums.push(m.ex + (m.ex === 1 ? ' exercício' : ' exercícios'));
+  if (m.streak && m.streak > 1) nums.push(m.streak + ' dias seguidos 🔥');
+  return `<div class="chat-win">
+    <div class="chat-win-title">🏆 ${esc(m.title || 'Conquista')}${m.label ? ' — ' + esc(m.label) : ''}</div>
+    <div class="chat-win-who">${esc(who)}${nums.length ? ' · ' + esc(nums.join(' · ')) : ''}</div>
+    ${m.extra ? `<div class="chat-win-extra">${esc(m.extra)}</div>` : ''}
+    <div class="chat-win-actions">
+      ${['❤️', '🔥', '👏'].map(e => `<button type="button" class="chat-win-react" data-win-react="${esc(n.id)}" data-emoji="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}
+      <button type="button" class="chat-win-share" data-win-share="${esc(n.id)}">Compartilhar</button>
+    </div></div>`;
+}
+function bubbleHTML(n, prev, byId) {
+  const mine = String(n.from_user_id) === myId();
+  const v = noteView(n);
+  const rc = RC();
+  const blockStart = !prev || !(rc && rc.sameBlock(prev, n));
+  const avatar = !mine
+    ? (blockStart
+      ? `<span class="chat-ava"><img src="img/fundo-casal.svg" alt="" onerror="this.remove()"><i>${esc((firstName(n.from_name || partnerDisplayName()) || '💌').slice(0, 1))}</i></span>`
+      : '<span class="chat-ava spacer"></span>')
+    : '';
+  let inner = '';
+  if (v.sealedClosed) {
+    inner = envelopeHTML(n, v, mine);
+  } else if (v.parsed.kind === 'win') {
+    inner = winCardHTML(n, v, mine);
+  } else {
+    const hideText = rc && rc.isMediaPlaceholder(v.parsed.text, n.media_type) && n.media_path;
+    inner = quoteHTML(n, byId)
+      + mediaTileHTML(n)
+      + (hideText || !v.parsed.text ? '' : `<div class="chat-text">${esc(v.parsed.text)}</div>`)
+      + (v.parsed.kind === 'sealed' ? '<div class="chat-opened-tag">🔓 recado lacrado aberto</div>' : '');
+  }
+  const pinned = recMeta().pinned === String(n.id);
+  return `<div class="chat-row ${mine ? 'mine' : 'theirs'}${blockStart ? ' block-start' : ''}" data-row="${esc(n.id)}">
+    ${avatar}
+    <div class="bubble ${mine ? 'mine' : 'theirs'}${v.sealedClosed ? ' sealed' : ''}${v.parsed.kind === 'win' ? ' win' : ''}"
+      data-bubble="${esc(n.id)}" role="button" tabindex="0" aria-label="Recado — toque para ações">
+      ${pinned ? '<span class="chat-pin">📌</span>' : ''}
+      ${inner}
+      <span class="chat-time">${esc(hhmm(n.created_at))}</span>
+      ${reactionBadgeHTML(n)}
+    </div></div>`;
+}
+function pinnedBarHTML(notes) {
+  const pid = recMeta().pinned;
+  if (!pid) return '';
+  const n = notes.find(x => String(x.id) === pid);
+  if (!n) return '';
+  const v = noteView(n);
+  const txt = v.sealedClosed ? '🔒 Recado lacrado' : (v.parsed.text || '').replace(/\s+/g, ' ').slice(0, 80);
+  return `<div class="chat-pinned"><button type="button" class="chat-pinned-main" data-jump="${esc(n.id)}">
+    📌 <span>${esc(txt || 'Recado fixado')}</span></button>
+    <button type="button" class="chat-pinned-x" id="chat-unpin" aria-label="Desfixar">✕</button></div>`;
+}
+function incentiveHTML() {
+  const rc = RC();
+  if (!rc) return '';
+  const t = rc.partnerTraining(S.checkins || [], myId(), new Date());
+  if (!t.training) return '';
+  const name = partnerDisplayName();
+  return `<div class="chat-cheer"><span class="chat-cheer-label">💪 ${esc(name)} está treinando agora — manda um incentivo:</span>
+    <div class="chat-cheer-row">${QUICK_CHEERS.map(q =>
+      `<button type="button" class="chat-cheer-btn" data-quick="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>`;
+}
+function composerHTML() {
+  const reply = _composer.replyTo
+    ? (S.notes || []).find(n => String(n.id) === String(_composer.replyTo)) : null;
+  const replyChip = reply ? (() => {
+    const v = noteView(reply);
+    const txt = v.sealedClosed ? '🔒 Recado lacrado' : (v.parsed.text || '').replace(/\s+/g, ' ').slice(0, 60);
+    return `<div class="composer-chip"><span>↩️ Respondendo: ${esc(txt || 'recado')}</span>
+      <button type="button" id="composer-reply-x" aria-label="Cancelar resposta">✕</button></div>`;
+  })() : '';
+  const sealedChip = _composer.sealed ? (() => {
+    const rc = RC();
+    const label = rc ? rc.triggerLabel({ trig: _composer.sealed.trig, at: _composer.sealed.at }, partnerDisplayName()) : '';
+    return `<div class="composer-chip sealed"><span>🔒 Lacrado — ${esc(label)}</span>
+      <button type="button" id="composer-sealed-x" aria-label="Deslacrar">✕</button></div>`;
+  })() : '';
+  const mediaChip = _composer.media ? `<div class="composer-chip">
+      <span>${_composer.media.type === 'photo' ? '📷 Foto pronta'
+        : _composer.media.type === 'audio' ? '🎙️ Áudio pronto' : '🎥 Vídeo pronto'}</span>
+      <button type="button" id="composer-media-x" aria-label="Remover anexo">✕</button></div>` : '';
+  return `<div class="chat-composer" id="chat-composer">
+    ${incentiveHTML()}
+    <div class="chat-phrases${_composer.text.trim() ? ' hidden' : ''}" id="chat-phrases">
+      ${NOTE_IDEAS.map(t => `<button type="button" class="chat-phrase" data-idea="${esc(t)}">${esc(t)}</button>`).join('')}
     </div>
-    ${received.length ? `<h3 class="sec-t">Recebidos (${received.length})</h3>` + received.map(noteCard).join('') : ''}
-    ${mine.length ? `<h3 class="sec-t">Enviados por você (${mine.length})</h3>` + mine.map(noteCard).join('') : ''}
-    ${!received.length && !mine.length ? '<div class="card"><div class="sub">Nenhum recadinho ainda. Escreve o primeiro ali em cima! 💌</div></div>' : ''}`;
+    ${replyChip}${sealedChip}${mediaChip}
+    <div class="composer-row">
+      <button type="button" class="composer-plus" id="composer-plus" aria-label="Anexar foto, vídeo, áudio ou lacrar">+</button>
+      <textarea id="chat-input" rows="1" maxlength="500" placeholder="${esc(composerPlaceholder())}"
+        aria-label="Escrever recado">${esc(_composer.text)}</textarea>
+      <button type="button" class="composer-send" id="composer-send" aria-label="Enviar recado">➤</button>
+    </div></div>`;
+}
+function guardadosHTML(notes) {
+  const r = recMeta();
+  const byId = {};
+  notes.forEach(n => { byId[String(n.id)] = n; });
+  const saved = r.saved.map(id => byId[id]).filter(Boolean)
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const pinned = r.pinned ? byId[r.pinned] : null;
+  const media = notes.filter(n => n.media_path && (n.media_type === 'photo' || n.media_type === 'video')
+    && !noteView(n).sealedClosed).slice().reverse();
+  const rc = RC();
+  const savedRow = n => {
+    const v = noteView(n);
+    const who = String(n.from_user_id) === myId() ? 'Você' : firstName(n.from_name || partnerDisplayName());
+    const txt = v.sealedClosed ? '🔒 Recado lacrado' : (v.parsed.text || '').replace(/\s+/g, ' ').slice(0, 110);
+    return `<button type="button" class="saved-row" data-jump="${esc(n.id)}">
+      <span class="saved-who">${r.pinned === String(n.id) ? '📌 ' : ''}${esc(who)} · ${esc(fmtDT(n.created_at))}</span>
+      <span class="saved-txt">${esc(txt || (rc ? rc.mediaPlaceholder(n.media_type) : '💌'))}</span></button>`;
+  };
+  return `<div class="card"><h3>📌 Guardados</h3>
+    <div class="sub">Os recados que você guardou e as fotos de vocês — o antigo Mural mora aqui agora. Toque num recado pra ver na conversa.</div>
+    ${pinned ? `<div class="saved-sec">Fixado no topo</div>${savedRow(pinned)}` : ''}
+    ${saved.length ? `<div class="saved-sec">Recados guardados</div>${saved.map(savedRow).join('')}`
+      : '<div class="sub" style="text-align:center;padding:10px 0">Nada guardado ainda. Toque num balão da conversa e escolha <b>Guardar</b>. 💌</div>'}
+    ${media.length ? `<div class="saved-sec">Fotos e vídeos</div><div class="saved-grid">${media.map(n =>
+      n.media_type === 'photo'
+        ? `<button type="button" class="saved-cell" data-media="${esc(n.id)}" aria-label="Ver foto"><img data-thumb="${esc(rc ? rc.thumbPath(n.media_path) : '')}" alt="foto guardada"><span>📷</span></button>`
+        : `<button type="button" class="saved-cell video" data-media="${esc(n.id)}" aria-label="Assistir vídeo"><span class="chat-play">▶</span></button>`
+    ).join('')}</div>` : ''}
+  </div>`;
+}
 
-  $$('#recados-content .chip').forEach(c => c.addEventListener('click', () => {
-    const ta = $('#note-msg'); ta.value = c.dataset.idea; ta.focus();
-  }));
-  $('#note-send').addEventListener('click', async () => {
-    if (_sendingNote) return; // trava anti-duplicidade (toque duplo)
-    const to = $('#note-to').value, msg = $('#note-msg').value;
-    const btn = $('#note-send');
-    _sendingNote = true;
-    try {
-      btn.disabled = true; btn.textContent = 'Enviando... 💌';
-      let media = null;
-      if (_noteMedia) {
-        btn.textContent = 'Subindo mídia... ⏫';
-        media = await Store.uploadRecadoMedia(_noteMedia.blob, _noteMedia.type);
-      }
-      await Store.saveNote(to, msg, null, media);
-      _noteMedia = null;
-      S.notes = await Store.getNotes();
-      renderRecados(); renderHoje();
-      toast('Recadinho enviado! 💌');
-    } catch (e) { toast(e.message || 'Não deu pra enviar 😕'); }
-    finally { _sendingNote = false; btn.disabled = false; btn.textContent = 'Enviar recado 💌'; }
+function captureComposer() {
+  const ta = $('#chat-input');
+  // o evento input já sincroniza _composer.text a cada tecla (inclusive
+  // apagar tudo); aqui só resgata texto que esteja no campo e não no
+  // estado — nunca apaga o rascunho guardado (defeitos 1 e 2).
+  if (ta && ta.value) _composer.text = ta.value;
+}
+function renderRecados(opts) {
+  opts = opts || {};
+  if (!opts.skipCapture) captureComposer();
+  const content = $('#recados-content');
+  if (!content) return;
+  let mode = S.recMode || 'recados';
+  if (mode === 'mural') mode = 'guardados'; // sub-aba antiga -> Guardados
+  S.recMode = mode;
+  const seg = recSegHTML(mode);
+  content.classList.toggle('has-composer', mode === 'recados');
+  if (mode === 'coach') { renderCoach(seg); return; }
+  const notes = sortedNotes();
+  // Defeito 3: só marca como lido ao ABRIR a conversa nesta sessão —
+  // renderizar em segundo plano (abrir o app) não marca nada. Lacrado
+  // fechado também não conta como lido.
+  if (mode === 'recados' && _recadosOpened && S.screen === 'recados') {
+    notes.forEach(n => {
+      if (String(n.from_user_id) !== myId() && !noteView(n).sealedClosed) markNoteSeen(n.id);
+    });
+  }
+  const prevY = (typeof window !== 'undefined' && window.scrollY) || 0;
+  const docH = (typeof document !== 'undefined' && document.documentElement)
+    ? document.documentElement.scrollHeight : 0;
+  const nearBottom = docH && (prevY + (window.innerHeight || 0) >= docH - 260);
+  const wasFocused = typeof document !== 'undefined' && document.activeElement
+    && document.activeElement.id === 'chat-input';
+
+  if (mode === 'guardados') {
+    content.innerHTML = seg + guardadosHTML(notes);
+    wireRecSeg();
+    wireChatDelegation();
+    hydrateThumbs(content);
+    return;
+  }
+  const byId = {};
+  notes.forEach(n => { byId[String(n.id)] = n; });
+  const rc = RC();
+  const groups = rc ? rc.groupByDay(notes, new Date()) : [{ label: '', items: notes }];
+  let chat = '';
+  groups.forEach(g => {
+    chat += `<div class="chat-day"><span>${esc(g.label)}</span></div>`;
+    g.items.forEach((n, i) => { chat += bubbleHTML(n, g.items[i - 1] || null, byId); });
   });
-  // anexos do recado: foto, vídeo, vídeo-note
-  _noteMedia = null;
-  const nprev = $('#note-preview');
-  const notePreviewShow = () => {
-    if (!_noteMedia) { nprev.classList.add('hidden'); nprev.innerHTML = ''; return; }
-    nprev.classList.remove('hidden');
-    const url = URL.createObjectURL(_noteMedia.blob);
-    nprev.innerHTML = (_noteMedia.type === 'photo'
-      ? `<img src="${url}" class="note-media" alt="prévia">`
-      : `<video src="${url}" class="note-media" controls playsinline></video>`)
-      + `<button class="btn small" id="note-media-x">✖ remover</button>`;
-    $('#note-media-x').addEventListener('click', () => { _noteMedia = null; notePreviewShow(); });
-  };
-  const pickFile = (input, type) => {
-    const f = input.files && input.files[0];
-    input.value = '';
-    if (!f) return;
-    if (f.size > 25 * 1024 * 1024) { toast('Arquivo muito grande (máx 25MB) 😕'); return; }
-    _noteMedia = { blob: f, type }; notePreviewShow();
-  };
-  $('#note-photo').addEventListener('click', () => $('#note-file-photo').click());
-  $('#note-video').addEventListener('click', () => $('#note-file-video').click());
-  $('#note-file-photo').addEventListener('change', e => pickFile(e.target, 'photo'));
-  $('#note-file-video').addEventListener('change', e => pickFile(e.target, 'video'));
-  let _recStream = null, _recorder = null, _recChunks = [], _recTimer = null;
-  const noteRecStop = () => {
-    if (_recTimer) { clearInterval(_recTimer); _recTimer = null; }
-    if (_recorder && _recorder.state !== 'inactive') { try { _recorder.stop(); } catch (e) {} }
-  };
-  $('#note-rec-stop').addEventListener('click', noteRecStop);
-  $('#note-videonote').addEventListener('click', async () => {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Este aparelho não suporta gravação 😕'); return; }
-    try {
-      _recStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      $('#note-rec-view').srcObject = _recStream;
-      $('#note-rec').classList.remove('hidden');
-      _recChunks = [];
-      const vmime = getVideoMime();
-      _recorder = vmime ? new MediaRecorder(_recStream, { mimeType: vmime }) : new MediaRecorder(_recStream);
-      _recorder.ondataavailable = e => { if (e.data && e.data.size) _recChunks.push(e.data); };
-      _recorder.onstop = () => {
-        const blob = new Blob(_recChunks, { type: (vmime || '').split(';')[0] || 'video/mp4' });
-        if (!blob.size) { toast('Gravação vazia, tenta de novo 😕'); }
-        else { _noteMedia = { blob, type: 'video' }; notePreviewShow(); }
-        if (_recStream) { _recStream.getTracks().forEach(t => t.stop()); _recStream = null; }
-        $('#note-rec').classList.add('hidden');
-      };
-      _recorder.start();
-      let s = 0;
-      $('#note-rec-timer').textContent = '0s';
-      _recTimer = setInterval(() => { s++; const el = $('#note-rec-timer'); if (el) el.textContent = s + 's'; if (s >= 30) noteRecStop(); }, 1000);
-    } catch (e) { toast('Não consegui acessar a câmera 😕'); }
-  });
-  $$('#recados-content [data-reply-toggle]').forEach(b => b.addEventListener('click', () => {
-    $('#rf-' + b.dataset.replyToggle).classList.toggle('hidden');
-  }));
-  $$('#recados-content [data-reply-send]').forEach(b => b.addEventListener('click', async () => {
-    const pid = b.dataset.replySend;
-    const parent = (S.notes || []).find(n => String(n.id) === String(pid));
-    const ta = document.querySelector('#rf-' + pid + ' textarea');
-    const msg = ((ta && ta.value) || '').trim();
-    if (!msg) { toast('Escreve a resposta primeiro 😊'); return; }
-    const toName = (parent && String(parent.from_user_id) !== myId && parent.from_name)
-      ? parent.from_name : partnerDefault();
-    b.disabled = true;
-    try {
-      await Store.saveNote(toName, msg, pid);
-      S.notes = await Store.getNotes();
-      renderRecados();
-      toast('Resposta enviada! ↩️💌');
-    } catch (e) { b.disabled = false; toast(e.message || 'Não deu pra responder 😕'); }
-  }));
-  $$('#recados-content [data-react-toggle]').forEach(b => b.addEventListener('click', () => {
-    $('#rp-' + b.dataset.reactToggle).classList.toggle('hidden');
-  }));
-  $$('#recados-content [data-react]').forEach(b => b.addEventListener('click', async () => {
-    try {
-      await Store.toggleReaction(b.dataset.react, b.dataset.emoji);
-      S.reactions = await Store.getReactions();
-      renderRecados();
-    } catch (e) { toast(e.message || 'Não deu pra curtir 😕'); }
-  }));
-  $$('#recados-content [data-del]').forEach(b => b.addEventListener('click', async () => {
-    if (!confirm('Apagar este recado?')) return;
-    await Store.deleteNote(b.dataset.del);
-    S.notes = await Store.getNotes(); S.reactions = await Store.getReactions();
-    renderRecados(); renderHoje();
-  }));
-  // alternador Recados | Mural | Coach
+  if (!notes.length) {
+    chat = `<div class="chat-empty">Nenhum recadinho ainda.<br>Escreve o primeiro aqui embaixo! 💌</div>`;
+  }
+  content.innerHTML = seg + pushBannerHTML() + pinnedBarHTML(notes)
+    + `<div class="chat-list" id="chat-list">${chat}</div>` + composerHTML();
   wireRecSeg();
-  const pe = $('#push-enable');
-  if (pe) pe.addEventListener('click', async () => {    pe.disabled = true; pe.textContent = 'Ativando... 🔔';
-    try {
-      await Store.enablePush();
+  wirePushBanner();
+  wireChatDelegation();
+  wireComposer();
+  const unpin = $('#chat-unpin');
+  if (unpin) unpin.addEventListener('click', () => { recMeta().pinned = null; persistRecMeta(); renderRecados(); });
+  hydrateThumbs(content);
+  // posição: abrir/enviar vai pro fim; re-render de fundo não pula a tela
+  if (opts.scrollBottom || (opts.fromPoll && nearBottom)) {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  } else if (prevY) {
+    window.scrollTo(0, prevY);
+  }
+  if (wasFocused) {
+    const ta = $('#chat-input');
+    if (ta) { ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} }
+  }
+  if (opts.focusId) focusNoteRow(opts.focusId);
+}
+function focusNoteRow(id) {
+  const row = document.querySelector('[data-row="' + id + '"]');
+  if (!row) return;
+  row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  row.classList.add('focus');
+  setTimeout(() => row.classList.remove('focus'), 2400);
+}
+// abrir a conversa de verdade (aba, banner, notificação, link)
+function openRecados(focusId) {
+  _recadosOpened = true;
+  S.recMode = 'recados';
+  showScreen('recados');
+  renderRecados({ scrollBottom: !focusId, focusId });
+  refreshNotes();
+}
+function handleDeepLink() {
+  const m = String((typeof location !== 'undefined' && location.hash) || '').match(/recados(?:=([^&]+))?/);
+  if (!m) return false;
+  openRecados(m[1] ? decodeURIComponent(m[1]) : null);
+  return true;
+}
+
+/* ---- atualização sozinha: polling leve + voltar pra aba (defeito 4) ---- */
+function notesSignature() {
+  const ids = a => (a || []).map(x => String(x.id || (x.user_id + '|' + x.log_date))).join(',');
+  return ids(S.notes) + '#' + ids(S.reactions) + '#' + ids(S.checkins) + '#' + ids(S.summaries);
+}
+async function refreshNotes() {
+  if (_recRefreshing || !Store.user) return;
+  _recRefreshing = true;
+  try {
+    const [notes, reactions, checkins, summaries] = await Promise.all([
+      Store.getNotes().catch(() => S.notes),
+      Store.getReactions().catch(() => S.reactions),
+      Store.getCheckins().catch(() => S.checkins),
+      Store.getSummaries().catch(() => S.summaries),
+    ]);
+    const before = _recSig;
+    S.notes = notes || S.notes; S.reactions = reactions || S.reactions;
+    S.checkins = checkins || S.checkins; S.summaries = summaries || S.summaries;
+    _recSig = notesSignature();
+    evaluateSealedTransitions();
+    if (_recSig === before) return;
+    const modalOpen = !$('#modal').classList.contains('hidden');
+    if (S.screen === 'recados' && !modalOpen) renderRecados({ fromPoll: true });
+    else if (S.screen === 'hoje' && !modalOpen) {
+      // não atropela quem está digitando no treino
+      const ae = document.activeElement;
+      const typing = ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName || '');
+      if (!typing) renderHoje();
+    }
+  } catch (e) { /* fundo: tenta no próximo ciclo */ }
+  finally { _recRefreshing = false; }
+}
+function startNotesPolling() {
+  if (_recPollT) return;
+  _recSig = notesSignature();
+  _recPollT = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    refreshNotes();
+  }, 20000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshNotes();
+  });
+}
+
+/* ---- ações do balão: reagir, responder, guardar, fixar, apagar ---- */
+function openNoteActions(n) {
+  const mine = String(n.from_user_id) === myId();
+  const r = recMeta();
+  const saved = r.saved.includes(String(n.id));
+  const pinned = r.pinned === String(n.id);
+  const v = noteView(n);
+  openModal(`<h3>Recado ${mine ? 'seu' : 'de ' + esc(firstName(n.from_name || partnerDisplayName()))}</h3>
+    <div class="act-emojis">${REACT_EMOJIS.map(e =>
+      `<button type="button" class="act-emoji" data-act-react="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}</div>
+    <div class="act-list">
+      <button type="button" class="act-btn" data-act="reply">↩️ Responder</button>
+      <button type="button" class="act-btn" data-act="save">${saved ? '📌 Remover dos guardados' : '📌 Guardar'}</button>
+      <button type="button" class="act-btn" data-act="pin">${pinned ? '📍 Desfixar do topo' : '📍 Fixar no topo'}</button>
+      ${v.parsed.kind === 'win' ? '<button type="button" class="act-btn" data-act="share">📤 Compartilhar conquista</button>' : ''}
+      ${mine ? '<button type="button" class="act-btn danger" data-act="del">🗑️ Apagar</button>' : ''}
+      <button type="button" class="act-btn" data-act="close">Fechar</button>
+    </div>`);
+  $$('#modal-card [data-act-react]').forEach(b => b.addEventListener('click', async () => {
+    closeModal();
+    await reactTo(n, b.dataset.actReact);
+  }));
+  $$('#modal-card [data-act]').forEach(b => b.addEventListener('click', async () => {
+    const act = b.dataset.act;
+    closeModal();
+    if (act === 'reply') {
+      _composer.replyTo = n.id;
+      renderRecados({ scrollBottom: true });
+      const ta = $('#chat-input'); if (ta) ta.focus();
+    } else if (act === 'save') {
+      const rr = recMeta();
+      if (saved) rr.saved = rr.saved.filter(id => id !== String(n.id));
+      else rr.saved.push(String(n.id));
+      persistRecMeta();
+      toast(saved ? 'Removido dos guardados.' : 'Guardado! 📌 Fica na aba Guardados.');
       renderRecados();
-      toast('Notificações ativadas! 🔔💌');
-    } catch (e) {
-      pe.disabled = false; pe.textContent = '🔔 Ativar notificações';
-      toast(e.message || 'Não deu pra ativar 😕');
+    } else if (act === 'pin') {
+      recMeta().pinned = pinned ? null : String(n.id);
+      persistRecMeta();
+      toast(pinned ? 'Desfixado.' : 'Fixado no topo da conversa 📍');
+      renderRecados();
+    } else if (act === 'share') {
+      shareWin(n);
+    } else if (act === 'del') {
+      if (!confirm('Apagar este recado?')) return;
+      await Store.deleteNote(n.id);
+      const rr = recMeta();
+      rr.saved = rr.saved.filter(id => id !== String(n.id));
+      if (rr.pinned === String(n.id)) rr.pinned = null;
+      persistRecMeta();
+      await refreshNotes();
+      renderRecados();
+    }
+  }));
+}
+async function reactTo(n, emoji) {
+  try {
+    const added = await Store.toggleReaction(n.id, emoji);
+    // reação em cartão de conquista avisa o outro na hora
+    if (added && noteView(n).parsed.kind === 'win' && String(n.from_user_id) !== myId()) {
+      Store.fireNotePush(emoji + ' ' + firstName(Store.user.name) + ' reagiu à sua conquista 🏆', n.id);
+    }
+    S.reactions = await Store.getReactions();
+    _recSig = notesSignature();
+    renderRecados(); // compositor preservado pelo captureComposer (defeito 2)
+  } catch (e) { toast(e.message || 'Não deu pra reagir 😕'); }
+}
+async function shareWin(n) {
+  const text = noteView(n).parsed.text || '🏆 Conquista no Casal Navy';
+  try {
+    if (navigator.share) { await navigator.share({ text }); return; }
+    throw new Error('sem share');
+  } catch (e) {
+    try { await navigator.clipboard.writeText(text); toast('Conquista copiada! 📋 Cola onde quiser.'); }
+    catch (e2) { toast(text); }
+  }
+}
+// delegação única no conteúdo (sobrevive aos re-renders sem duplicar)
+function wireChatDelegation() {
+  const content = $('#recados-content');
+  if (!content || content.dataset.chatWired) return;
+  content.dataset.chatWired = '1';
+  content.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.bubble) {
+      e.preventDefault();
+      const n = (S.notes || []).find(x => String(x.id) === String(e.target.dataset.bubble));
+      if (n) openNoteActions(n);
     }
   });
-  hydrateMedia($('#recados-content'));
+  content.addEventListener('click', async e => {
+    const find = sel => e.target.closest ? e.target.closest(sel) : null;
+    const byId = id => (S.notes || []).find(n => String(n.id) === String(id));
+    const jump = find('[data-jump]');
+    if (jump) { S.recMode = 'recados'; renderRecados({ focusId: jump.dataset.jump }); return; }
+    const winReact = find('[data-win-react]');
+    if (winReact) { const n = byId(winReact.dataset.winReact); if (n) reactTo(n, winReact.dataset.emoji); return; }
+    const winShare = find('[data-win-share]');
+    if (winShare) { const n = byId(winShare.dataset.winShare); if (n) shareWin(n); return; }
+    const audioBtn = find('[data-audio-play]');
+    if (audioBtn) {
+      const n = byId(audioBtn.dataset.audioPlay);
+      if (!n) return;
+      audioBtn.disabled = true; audioBtn.textContent = '⏳';
+      try {
+        const url = await mediaURL(n.media_path);
+        const box = document.querySelector('[data-audio-box="' + n.id + '"]');
+        if (box) box.innerHTML = `<audio src="${url}" controls autoplay style="width:100%"></audio>`;
+      } catch (err) {
+        audioBtn.disabled = false; audioBtn.textContent = '▶';
+        toast('Não consegui baixar o áudio 😕');
+      }
+      return;
+    }
+    const media = find('[data-media]');
+    if (media) { const n = byId(media.dataset.media); if (n) openMediaViewer(n); return; }
+    const bubble = find('[data-bubble]');
+    if (bubble) { const n = byId(bubble.dataset.bubble); if (n) openNoteActions(n); }
+  });
 }
-// banner do ultimo recado recebido no topo do Hoje
-// controle de "lido": o banner some ao fechar (✕) ou ao abrir a aba Recados
+
+/* ---- compositor: anexos, lacrado, áudio, envio ---- */
+function wireComposer() {
+  const ta = $('#chat-input');
+  if (!ta) return;
+  const grow = () => {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(120, ta.scrollHeight) + 'px';
+    const ph = $('#chat-phrases');
+    if (ph) ph.classList.toggle('hidden', !!ta.value.trim());
+  };
+  ta.addEventListener('input', () => { _composer.text = ta.value; grow(); });
+  grow();
+  // frases prontas: SÓ os botões com data-idea (defeito 1 era o seletor
+  // genérico .chip pegando também Foto/Vídeo e gravando "undefined")
+  $$('#chat-phrases [data-idea]').forEach(c => c.addEventListener('click', () => {
+    _composer.text = c.dataset.idea;
+    ta.value = c.dataset.idea;
+    grow(); ta.focus();
+  }));
+  $$('#chat-composer [data-quick]').forEach(c => c.addEventListener('click', () => sendQuick(c.dataset.quick, c)));
+  const plus = $('#composer-plus');
+  if (plus) plus.addEventListener('click', openAttachMenu);
+  const send = $('#composer-send');
+  if (send) send.addEventListener('click', sendComposer);
+  const rx = $('#composer-reply-x');
+  if (rx) rx.addEventListener('click', () => { _composer.replyTo = null; renderRecados(); });
+  const sx = $('#composer-sealed-x');
+  if (sx) sx.addEventListener('click', () => { _composer.sealed = null; renderRecados(); });
+  const mx = $('#composer-media-x');
+  if (mx) mx.addEventListener('click', () => { _composer.media = null; renderRecados(); });
+}
+function pickMediaFile(accept, type) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = accept;
+  input.addEventListener('change', async () => {
+    const f = input.files && input.files[0];
+    if (!f) return;
+    if (f.size > 25 * 1024 * 1024) { toast('Arquivo muito grande (máx 25MB) 😕'); return; }
+    const thumb = type === 'photo' ? await makeThumb(f) : null;
+    _composer.media = { blob: f, type, thumb };
+    renderRecados(); // texto do compositor preservado (defeito 1)
+    toast(type === 'photo' ? '📷 Foto pronta pra enviar' : '🎥 Vídeo pronto pra enviar');
+  });
+  input.click();
+}
+function openAttachMenu() {
+  openModal(`<h3>Adicionar ao recado</h3><div class="act-list">
+    <button type="button" class="act-btn" data-attach="photo">📷 Foto</button>
+    <button type="button" class="act-btn" data-attach="video">🎥 Vídeo</button>
+    <button type="button" class="act-btn" data-attach="videonote">⏺️ Vídeo-note (gravar agora)</button>
+    <button type="button" class="act-btn" data-attach="audio">🎙️ Áudio (até 30s)</button>
+    <button type="button" class="act-btn" data-attach="sealed">🔒 Recado lacrado (abre no momento certo)</button>
+    <button type="button" class="act-btn" data-attach="close">Cancelar</button>
+  </div>`);
+  $$('#modal-card [data-attach]').forEach(b => b.addEventListener('click', () => {
+    const a = b.dataset.attach;
+    closeModal();
+    if (a === 'photo') pickMediaFile('image/*', 'photo');
+    else if (a === 'video') pickMediaFile('video/*', 'video');
+    else if (a === 'videonote') openVideoNoteRecorder();
+    else if (a === 'audio') openAudioRecorder();
+    else if (a === 'sealed') openSealedPicker();
+  }));
+}
+function openSealedPicker() {
+  const name = partnerDisplayName();
+  const td = myTestDate();
+  const opt = (trig, title, sub) => `<button type="button" class="act-btn sealed-opt" data-trig="${trig}">
+    <b>${title}</b><span>${sub}</span></button>`;
+  openModal(`<h3>🔒 Recado lacrado</h3>
+    <div class="sub">Escreve agora, ${esc(name)} só lê no momento que você escolher. Se o momento não acontecer, abre à noite 🌙</div>
+    <div class="act-list">
+      ${opt('checkin', '💪 No check-in', (RC() && RC().partnerTraining(S.checkins || [], myId(), new Date()).training)
+        ? esc(name) + ' já está na academia — esse abriria só à noite 🌙'
+        : 'quando ' + esc(name) + ' chegar na academia')}
+      ${opt('lastset', '🔥 Na última série', 'quando ' + esc(name) + ' estiver terminando o treino')}
+      ${opt('conclude', '🏁 Ao concluir o treino', 'quando ' + esc(name) + ' fechar o treino do dia')}
+      ${opt('prova', '⚓ Na manhã da prova', td ? 'prova em ' + esc(td.split('-').reverse().join('/')) : 'na manhã da prova do ciclo Navy')}
+      ${opt('datetime', '⏰ Num horário marcado', 'você escolhe data e hora')}
+    </div>
+    <div id="sealed-when" class="hidden">
+      <label class="lbl">Abre em</label>
+      <input type="datetime-local" id="sealed-at">
+      <button type="button" class="btn primary" id="sealed-confirm">Lacrar pra esse horário 🔒</button>
+    </div>
+    <button type="button" class="btn" id="sealed-cancel">Cancelar</button>`);
+  $('#sealed-cancel').addEventListener('click', closeModal);
+  $$('#modal-card [data-trig]').forEach(b => b.addEventListener('click', () => {
+    const trig = b.dataset.trig;
+    if (trig === 'datetime') {
+      $('#sealed-when').classList.remove('hidden');
+      const inp = $('#sealed-at');
+      const d = new Date(Date.now() + 3600000);
+      const p = x => String(x).padStart(2, '0');
+      inp.value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+        + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+      inp.focus();
+      return;
+    }
+    _composer.sealed = { trig };
+    closeModal();
+    renderRecados();
+    const ta = $('#chat-input'); if (ta) ta.focus();
+    toast('🔒 Lacrado! Agora escreve o recado e envia.');
+  }));
+  $('#sealed-confirm').addEventListener('click', () => {
+    const v = $('#sealed-at').value;
+    if (!v) { toast('Escolhe a data e a hora ⏰'); return; }
+    const at = new Date(v);
+    if (isNaN(at) || at.getTime() <= Date.now()) { toast('Escolhe um horário no futuro ⏰'); return; }
+    _composer.sealed = { trig: 'datetime', at: at.toISOString() };
+    closeModal();
+    renderRecados();
+    const ta = $('#chat-input'); if (ta) ta.focus();
+    toast('🔒 Lacrado! Agora escreve o recado e envia.');
+  });
+}
+function openVideoNoteRecorder() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    toast('Este aparelho não suporta gravação 😕'); return;
+  }
+  openModal(`<h3>⏺️ Vídeo-note</h3>
+    <video id="vn-view" autoplay muted playsinline class="note-media"></video>
+    <div class="note-rec-bar"><span class="sub" id="vn-timer">0s / 30s</span></div>
+    <button type="button" class="btn primary" id="vn-stop">⏹️ Parar e usar</button>
+    <button type="button" class="btn" id="vn-cancel">Cancelar</button>`);
+  let stream = null, recorder = null, chunks = [], timer = null, cancelled = false;
+  const cleanup = () => {
+    if (timer) clearInterval(timer);
+    if (stream) stream.getTracks().forEach(t => t.stop());
+  };
+  $('#vn-cancel').addEventListener('click', () => {
+    cancelled = true;
+    if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch (e) {} }
+    cleanup(); closeModal();
+  });
+  $('#vn-stop').addEventListener('click', () => {
+    if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch (e) {} }
+  });
+  navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(s => {
+    stream = s;
+    const view = $('#vn-view');
+    if (!view) { cleanup(); return; }
+    view.srcObject = s;
+    const vmime = getVideoMime();
+    recorder = vmime ? new MediaRecorder(s, { mimeType: vmime }) : new MediaRecorder(s);
+    recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      cleanup();
+      if (cancelled) return;
+      const blob = new Blob(chunks, { type: (vmime || '').split(';')[0] || 'video/mp4' });
+      closeModal();
+      if (!blob.size) { toast('Gravação vazia, tenta de novo 😕'); return; }
+      _composer.media = { blob, type: 'video', thumb: null };
+      renderRecados();
+      toast('⏺️ Vídeo-note pronto pra enviar');
+    };
+    recorder.start();
+    let sec = 0;
+    timer = setInterval(() => {
+      sec++;
+      const el = $('#vn-timer'); if (el) el.textContent = sec + 's / 30s';
+      if (sec >= 30 && recorder.state !== 'inactive') { try { recorder.stop(); } catch (e) {} }
+    }, 1000);
+  }).catch(() => { closeModal(); toast('Não consegui acessar a câmera 😕'); });
+}
+function openAudioRecorder() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    pickMediaFile('audio/*', 'audio'); return;
+  }
+  openModal(`<h3>🎙️ Áudio pra ${esc(partnerDisplayName())}</h3>
+    <div class="sub" id="au-status">Toque em gravar — até 30 segundos.</div>
+    <div class="au-timer" id="au-timer">0s / 30s</div>
+    <div id="au-preview"></div>
+    <button type="button" class="btn primary" id="au-rec">⏺️ Gravar</button>
+    <button type="button" class="btn hidden" id="au-use">Usar este áudio ✓</button>
+    <button type="button" class="btn" id="au-cancel">Cancelar</button>`);
+  let stream = null, recorder = null, chunks = [], timer = null, blob = null, mime = '';
+  const cleanup = () => {
+    if (timer) clearInterval(timer);
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  };
+  $('#au-cancel').addEventListener('click', () => {
+    if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch (e) {} }
+    cleanup(); closeModal();
+  });
+  $('#au-use').addEventListener('click', () => {
+    if (!blob) return;
+    _composer.media = { blob, type: 'audio', thumb: null };
+    closeModal();
+    renderRecados();
+    toast('🎙️ Áudio pronto pra enviar');
+  });
+  $('#au-rec').addEventListener('click', async () => {
+    const btn = $('#au-rec');
+    if (recorder && recorder.state === 'recording') {
+      try { recorder.stop(); } catch (e) {}
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      closeModal();
+      toast('Sem acesso ao microfone — escolhe um arquivo de áudio 🎙️');
+      pickMediaFile('audio/*', 'audio');
+      return;
+    }
+    chunks = []; blob = null;
+    mime = pickAudioMime();
+    recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      cleanup();
+      blob = new Blob(chunks, { type: (mime || '').split(';')[0] || 'audio/mp4' });
+      const st = $('#au-status'), pv = $('#au-preview'), use = $('#au-use'), rec = $('#au-rec');
+      if (!blob.size) { if (st) st.textContent = 'Gravação vazia — tenta de novo 😕'; return; }
+      if (st) st.textContent = 'Ouve aí — se gostou, usa no recado 💌';
+      if (pv) pv.innerHTML = `<audio src="${URL.createObjectURL(blob)}" controls style="width:100%"></audio>`;
+      if (use) use.classList.remove('hidden');
+      if (rec) rec.textContent = '⏺️ Gravar de novo';
+    };
+    recorder.start();
+    btn.textContent = '⏹️ Parar';
+    const st = $('#au-status'); if (st) st.textContent = 'Gravando… fala com carinho 💌';
+    let sec = 0;
+    const tm = $('#au-timer'); if (tm) tm.textContent = '0s / 30s';
+    timer = setInterval(() => {
+      sec++;
+      const el = $('#au-timer'); if (el) el.textContent = sec + 's / 30s';
+      if (sec >= 30 && recorder.state !== 'inactive') { try { recorder.stop(); } catch (e) {} }
+    }, 1000);
+  });
+}
+async function sendComposer() {
+  if (_sendingNote) return;
+  captureComposer();
+  const text = _composer.text.trim();
+  const media = _composer.media;
+  const sealed = _composer.sealed;
+  const rc = RC();
+  if (!text && !media) { toast('Escreve algo ou anexa uma foto, vídeo ou áudio 💌'); return; }
+  if (sealed && !text) { toast('Escreve o recado lacrado primeiro 🔒'); return; }
+  const btn = $('#composer-send');
+  _sendingNote = true;
+  try {
+    if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    let uploaded = null;
+    if (media) uploaded = await Store.uploadRecadoMedia(media.blob, media.type, media.thumb);
+    let message, pushMessage = null;
+    if (sealed && rc) {
+      message = rc.encodeSealed(text, sealed.trig, {
+        at: sealed.at, testDate: sealed.trig === 'prova' ? myTestDate() : null, now: new Date(),
+      });
+      pushMessage = '🔒 Você recebeu um recado lacrado de ' + firstName(Store.user.name)
+        + ' — ele abre no momento certo 💌';
+    } else {
+      message = text || (rc ? rc.mediaPlaceholder(media.type) : '💌 Recado');
+    }
+    const row = await Store.saveNote(partnerToName(), message, _composer.replyTo, uploaded, { pushMessage });
+    _composer.text = ''; _composer.replyTo = null; _composer.media = null; _composer.sealed = null;
+    S.notes = await Store.getNotes();
+    if (row && !(S.notes || []).some(n => String(n.id) === String(row.id))) S.notes = [row].concat(S.notes || []);
+    _recSig = notesSignature();
+    evaluateSealedTransitions();
+    renderRecados({ scrollBottom: true, skipCapture: true });
+    toast(sealed ? 'Recado lacrado enviado! 🔒💌' : 'Recadinho enviado! 💌');
+  } catch (e) {
+    toast(e.message || 'Não deu pra enviar 😕');
+    renderRecados(); // rascunho continua no compositor
+  } finally {
+    _sendingNote = false;
+    const b = $('#composer-send');
+    if (b) { b.disabled = false; b.textContent = '➤'; }
+  }
+}
+async function sendQuick(text, btn) {
+  if (_sendingNote) return;
+  _sendingNote = true;
+  if (btn) btn.disabled = true;
+  try {
+    const row = await Store.saveNote(partnerToName(), text, null, null);
+    S.notes = await Store.getNotes();
+    if (row && !(S.notes || []).some(n => String(n.id) === String(row.id))) S.notes = [row].concat(S.notes || []);
+    _recSig = notesSignature();
+    renderRecados({ scrollBottom: true });
+    toast('Incentivo enviado! 💪💌');
+  } catch (e) { toast(e.message || 'Não deu pra enviar 😕'); }
+  finally { _sendingNote = false; if (btn) btn.disabled = false; }
+}
+
+/* ---- cartão de conquista: dado real registrado, sem inventar número.
+   Chamado ao concluir treino (app.js) e ao salvar PRT/sessão Navy
+   (navytest.js). Dedupe pela chave do evento. ---- */
+async function postWinCard(data) {
+  try {
+    const rc = RC();
+    if (!rc || !Store.user || !data || !data.key) return;
+    const exists = (S.notes || []).some(n => {
+      const p = parseNoteSafe(n);
+      return p.kind === 'win' && p.meta && p.meta.key === data.key
+        && String(n.from_user_id) === myId();
+    });
+    if (exists) return;
+    const to = partnerToName();
+    if (!to || to === 'seu amor') return;
+    const row = await Store.saveNote(to, rc.encodeWin(data), null, null);
+    S.notes = await Store.getNotes();
+    if (row && !(S.notes || []).some(n => String(n.id) === String(row.id))) S.notes = [row].concat(S.notes || []);
+    _recSig = notesSignature();
+    if (S.screen === 'recados') renderRecados({ fromPoll: true });
+  } catch (e) { /* conquista é bônus: nunca quebra o treino */ }
+}
+
+/* ---- banner do último recado no Hoje + controle de lido ---- */
 const SEEN_KEY = 'cn_notes_seen';
 function seenNotes() {
   try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); }
@@ -3904,30 +4658,34 @@ function markNoteSeen(id) {
     localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-200)));
   } catch (e) {}
 }
-function markAllNotesSeen() {
-  const myId = String(Store.user && Store.user.id);
-  (S.notes || []).forEach(n => { if (String(n.from_user_id) !== myId) markNoteSeen(n.id); });
+function firstUnseenNote() {
+  const seen = seenNotes();
+  return sortedNotes().reverse().find(n => String(n.from_user_id) !== myId() && !seen.has(String(n.id)));
 }
 function noteBanner() {
-  const seen = seenNotes();
-  const myId = String(Store.user && Store.user.id);
-  const rec = (S.notes || []).find(n => String(n.from_user_id) !== myId && !seen.has(String(n.id)));
+  const rec = firstUnseenNote();
   if (!rec) return '';
+  const v = noteView(rec);
+  const rc = RC();
+  const body = v.sealedClosed
+    ? `<div class="note-msg">🔒 Recado lacrado — ${esc(rc ? rc.triggerLabel(v.parsed.meta, 'você') : 'abre no momento certo')}</div>`
+    : `<div class="note-msg">${esc(v.parsed.text || (rc ? rc.mediaPlaceholder(rec.media_type) : '💌'))}</div>`;
   return `<div class="card note-banner" id="note-banner">
     <button class="note-x" id="note-dismiss" title="Fechar">✕</button>
-    <div class="note-head"><b>💌 Recado de ${esc(rec.from_name || 'seu amor')}</b><span>${esc(fmtDT(rec.created_at))}</span></div>
-    <div class="note-msg">${esc(rec.message)}</div>
-    <button class="btn small" id="note-goto">Ver todos 💕</button>
+    <div class="note-head"><b>💌 Recado de ${esc(firstName(rec.from_name || partnerDisplayName()))}</b><span>${esc(fmtDT(rec.created_at))}</span></div>
+    ${body}
+    <button class="btn small" id="note-goto">Ver na conversa 💕</button>
   </div>`;
 }
 function wireNoteBanner() {
   const g = $('#note-goto');
-  if (g) g.addEventListener('click', () => { showScreen('recados'); renderRecados(); });
+  if (g) g.addEventListener('click', () => {
+    const rec = firstUnseenNote();
+    openRecados(rec ? rec.id : null);
+  });
   const x = $('#note-dismiss');
   if (x) x.addEventListener('click', () => {
-    const seen = seenNotes();
-    const myId = String(Store.user && Store.user.id);
-    const rec = (S.notes || []).find(n => String(n.from_user_id) !== myId && !seen.has(String(n.id)));
+    const rec = firstUnseenNote();
     if (rec) markNoteSeen(rec.id);
     renderHoje();
   });
@@ -3981,6 +4739,7 @@ function wireCheckinCard() {
     try {
       await Store.doCheckin();
       S.checkins = await Store.getCheckins();
+      refreshNotes(); // lacrado "no check-in" abre agora, se houver
       renderHoje();
       toast('Check-in feito! 💪 O outro foi avisado no celular 📲');
     } catch (e) {
@@ -3994,6 +4753,7 @@ function wireCheckinCard() {
     try {
       await Store.doCheckout();
       S.checkins = await Store.getCheckins();
+      refreshNotes(); // lacrado "na última série" abre agora, se houver
       renderHoje();
       toast('Check-out feito! 🏁 Bom descanso 😌');
     } catch (e) {
@@ -4290,7 +5050,9 @@ async function refreshLogsSoft() {
   try { const rows = await Store.getLogs(); if (rows) { S.logs = rows; refreshActive(); } } catch (e) {}
 }
 $$('#tabbar button').forEach(b => b.addEventListener('click', () => {
-  const s = b.dataset.screen; showScreen(s);
+  const s = b.dataset.screen;
+  if (s === 'recados') { openRecados(); return; } // abre a conversa + atualiza na hora
+  showScreen(s);
   if (s === 'historico' || s === 'calendario') refreshLogsSoft();
   if (s === 'hoje') renderHoje(); if (s === 'historico') renderHistorico();
   if (s === 'plano') renderPlano(); if (s === 'conta') renderConta();

@@ -1,9 +1,9 @@
 /* Casal Navy — service worker: app shell offline-first */
-const CACHE = 'casal-navy-v96';
+const CACHE = 'casal-navy-v97';
 const ASSETS = [
   '.', 'index.html', 'manifest.json',
   'css/style.css', 'css/navytest.css',
-  'js/plans.js', 'js/history_seed.js', 'js/captcha.js?v=2', 'js/sb.js?v=77', 'js/store.js?v=77', 'js/fechamento-core.js?v=1', 'js/app.js?v=88',
+  'js/plans.js', 'js/history_seed.js', 'js/captcha.js?v=2', 'js/sb.js?v=77', 'js/store.js?v=78', 'js/fechamento-core.js?v=1', 'js/recados-core.js?v=1', 'js/app.js?v=89',
   'js/navy-core.js', 'js/navy-videos.js', 'js/navytest.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',
   'img/fundo-casal.svg', 'img/body/body2_frente_base.png', 'img/body/body2_frente_groups.png',
@@ -12,7 +12,7 @@ const ASSETS = [
 // Sem estes o app nem abre nem loga: se algum falhar no precache, a
 // instalação é ABORTADA (nada de skipWaiting) e o SW/cache anterior —
 // bom — continua servindo. Cache furado nunca substitui um cache bom.
-const ESSENTIAL = ['index.html', 'js/fechamento-core.js?v=1', 'js/app.js?v=88', 'js/sb.js?v=77', 'js/store.js?v=77'];
+const ESSENTIAL = ['index.html', 'js/fechamento-core.js?v=1', 'js/recados-core.js?v=1', 'js/app.js?v=89', 'js/sb.js?v=77', 'js/store.js?v=78'];
 self.addEventListener('install', e => {
   // instalação resiliente pros arquivos não-essenciais: se algum falhar/
   // lentar no download, os demais entram no cache mesmo assim.
@@ -46,19 +46,31 @@ self.addEventListener('push', e => {
     return (!t || /undefined/i.test(t)) ? fb : t;
   };
   const title = clean(d.title, '💌 Novo recadinho');
+  // tocar na notificação leva AO RECADO (defeito 4): id viaja no payload
+  const noteId = d.noteId ? String(d.noteId) : '';
+  const url = d.url || ('./#recados' + (noteId ? '=' + encodeURIComponent(noteId) : ''));
   e.waitUntil(self.registration.showNotification(title, {
     body: clean(d.body, 'Abre o app pra ver 💕'),
     icon: 'icons/icon-192.png',
     badge: 'icons/icon-192.png',
     tag: 'casal-recado',
     renotify: true,
-    data: { url: './' },
+    data: { url, noteId },
   }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  const data = e.notification.data || {};
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
-    for (const w of ws) { try { if (new URL(w.url).pathname.includes('casal-navy')) return w.focus(); } catch (_) {} }
-    return clients.openWindow((e.notification.data && e.notification.data.url) || './');
+    for (const w of ws) {
+      try {
+        if (new URL(w.url).pathname.includes('casal-navy')) {
+          // app já aberto: manda abrir a conversa no recado e foca
+          w.postMessage({ type: 'open-note', noteId: data.noteId || null });
+          return w.focus();
+        }
+      } catch (_) {}
+    }
+    return clients.openWindow(data.url || './#recados');
   }));
 });

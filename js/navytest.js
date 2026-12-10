@@ -749,6 +749,22 @@ function renderNavyPrt() {
     };
     NT.tests.unshift(row); NT.active = null; NT.view = 'dash';
     ntSaveLocal(); ntSyncUp('navy_tests', row); renderNavy();
+    // cartão de conquista nos Recados (só os números reais do teste)
+    if (typeof postWinCard === 'function') {
+      const sc = NavyCore.scoreTest({ pushups: row.pushups, plankSec: row.plank_s, runSec: row.run_s });
+      const fmtRun = s => s ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : null;
+      const parts = [
+        row.pushups != null ? row.pushups + ' flexões' : null,
+        row.plank_s != null ? 'prancha ' + row.plank_s + 's' : null,
+        fmtRun(row.run_s) ? 'corrida ' + fmtRun(row.run_s) : null,
+        sc.average != null ? sc.average + ' pts' : null,
+      ].filter(Boolean);
+      postWinCard({
+        key: 'navy-prt-' + row.id, d: row.taken_on,
+        title: row.kind === 'diagnostic' ? 'PRT diagnóstico' : 'PRT simulado',
+        label: 'Navy Test ⚓', extra: parts.join(' · ') || null,
+      });
+    }
     toast('Teste salvo ⚓ Treino montado a partir dele.');
   });
   if (q('nt-prt-discard')) q('nt-prt-discard').addEventListener('click', () => { NT.active = null; NT.view = 'dash'; ntSaveLocal(); renderNavy(); });
@@ -1174,6 +1190,14 @@ function ntFinishSession() {
   NT.sessions.unshift(row); NT.active = null; NT.view = 'dash';
   ntStopRest();
   ntSaveLocal(); ntSyncUp('navy_sessions', row); renderNavy();
+  // cartão de conquista nos Recados (duração real da sessão)
+  if (typeof postWinCard === 'function') {
+    postWinCard({
+      key: 'navy-session-' + row.id, d: row.planned_on,
+      title: 'Sessão Navy concluída', label: 'Semana ' + row.week + ' do ciclo ⚓',
+      dur: durationSec >= 60 ? Math.round(durationSec / 60) : null,
+    });
+  }
   toast(adj.kind === 'suspend' ? 'Sessão salva. Dor alta: pare o movimento e avalie. ⚠️' :
     adj.kind === 'reduce_reps' ? 'Sessão salva ✓ Próxima: 1 rep a menos por round.' :
     'Sessão salva ✓');

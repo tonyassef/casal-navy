@@ -686,13 +686,20 @@ const Store = {
   async getSummaries() {
     if (this.mode === 'cloud') {
       try {
-        const r = await SB.sel('workout_summaries', '?select=user_id,user_name,log_date,day_label,volume_lbs,duration_min,exercises_count&order=log_date.desc&limit=500');
+        const r = await SB.sel('workout_summaries', '?select=user_id,user_name,log_date,day_label,volume_lbs,duration_min,exercises_count,created_at&order=log_date.desc&limit=500');
         const c = this._cache() || {}; c.summaries = r || []; this._setCache(c);
         return r || [];
       } catch (e) {
-        const c = this._cache();
-        if (c && c.summaries) return c.summaries;
-        return [];
+        // reserva sem created_at (banco antigo): Duelo nunca fica sem resumo
+        try {
+          const r = await SB.sel('workout_summaries', '?select=user_id,user_name,log_date,day_label,volume_lbs,duration_min,exercises_count&order=log_date.desc&limit=500');
+          const c = this._cache() || {}; c.summaries = r || []; this._setCache(c);
+          return r || [];
+        } catch (e2) {
+          const c = this._cache();
+          if (c && c.summaries) return c.summaries;
+          return [];
+        }
       }
     }
     return (this._data().summaries || []).slice().sort((a, b) => (b.log_date || '').localeCompare(a.log_date || ''));
@@ -752,7 +759,7 @@ const Store = {
   async getNotes() {
     if (this.mode === 'cloud') {
       try {
-        const r = await SB.sel('couple_notes', '?select=*&order=created_at.desc&limit=60');
+        const r = await SB.sel('couple_notes', '?select=*&order=created_at.desc&limit=200');
         const c = this._cache() || {}; c.notes = r || []; this._setCache(c);
         return r || [];
       } catch (e) {
@@ -763,27 +770,46 @@ const Store = {
     }
     return this._ls('notes.' + this.user.id) || [];
   },
-  async saveNote(toName, message, parentId, media) {
+  // opts.pushMessage: texto seguro pro push quando a mensagem gravada não
+  // pode aparecer na notificação (recado lacrado). Sem ele, push = mensagem.
+  async saveNote(toName, message, parentId, media, opts) {
     toName = (toName || '').trim(); message = (message || '').trim();
-    if (!toName || !message) throw new Error('Escreva para quem é e a mensagem. 💌');
+    if (!toName || !message) throw new Error('Escreva a mensagem. 💌');
+    // teto maior que os 500 de antes: o lacrado viaja codificado + marcador
+    message = message.slice(0, 2000);
     if (this.mode === 'cloud') {
       const rows = await SB.ins('couple_notes', {
         from_user_id: this.user.id, from_name: this.user.name,
-        to_name: toName, message: message.slice(0, 500),
+        to_name: toName, message,
         parent_id: parentId || null,
         media_path: (media && media.path) || '',
         media_type: (media && media.type) || '',
       });
-      if (rows && rows[0]) this._firePush('couple_notes', rows[0]);
+      if (rows && rows[0]) {
+        const rec = (opts && opts.pushMessage)
+          ? Object.assign({}, rows[0], { message: opts.pushMessage })
+          : rows[0];
+        this._firePush('couple_notes', rec);
+      }
       return rows && rows[0];
     }
     const k = 'notes.' + this.user.id;
     const arr = this._ls(k) || [];
     const row = { id: this.uid(), from_user_id: this.user.id, from_name: this.user.name,
-      to_name: toName, message: message.slice(0, 500), parent_id: parentId || null,
+      to_name: toName, message, parent_id: parentId || null,
+      media_path: (media && media.path) || '', media_type: (media && media.type) || '',
       created_at: new Date().toISOString() };
     arr.unshift(row); this._ls(k, arr);
     return row;
+  },
+  // Push avulso pro parceiro sem gravar recado (reação em cartão de
+  // conquista, lacrado que abriu). Reusa a rota couple_notes da função.
+  fireNotePush(message, noteId) {
+    if (!message || !this.user) return;
+    this._firePush('couple_notes', {
+      id: noteId || null, from_user_id: this.user.id, from_name: this.user.name,
+      to_name: '', message: String(message).slice(0, 300), parent_id: null,
+    });
   },
   async deleteNote(id) {
     if (this.mode === 'cloud') { try { await SB.del('couple_notes', '?id=eq.' + id); } catch (e) {} return; }
@@ -795,16 +821,25 @@ const Store = {
     this._ls('reactions.' + this.user.id, (this._ls('reactions.' + this.user.id) || []).filter(r => !kill.has(r.note_id)));
   },
 
-  // ---------- mídia dos recados (foto / vídeo / vídeo-note) ----------
+  // ---------- mídia dos recados (foto / vídeo / vídeo-note / áudio) ----------
   // Sobe o arquivo pro bucket privado e devolve {path, type}.
-  // type: 'photo' | 'video'
-  async uploadRecadoMedia(blob, type) {
+  // type: 'photo' | 'video' | 'audio'. Foto com thumbBlob sobe também a
+  // miniatura leve ao lado (uid/abc.thumb.jpg) — a conversa só baixa a
+  // miniatura; o arquivo cheio só desce quando a pessoa toca pra ver.
+  async uploadRecadoMedia(blob, type, thumbBlob) {
     if (this.mode !== 'cloud' || !SB.token) throw new Error('Ative a nuvem para enviar mídia. ☁️');
-    const ext = type === 'photo'
-      ? ((blob.type || '').includes('png') ? 'png' : 'jpg')
-      : ((blob.type || '').includes('mp4') ? 'mp4' : 'webm');
+    const mt = blob.type || '';
+    const ext = type === 'photo' ? (mt.includes('png') ? 'png' : 'jpg')
+      : type === 'audio' ? (mt.includes('mp4') || mt.includes('m4a') ? 'm4a'
+          : mt.includes('mpeg') || mt.includes('mp3') ? 'mp3'
+          : mt.includes('ogg') ? 'ogg' : 'webm')
+      : (mt.includes('mp4') ? 'mp4' : 'webm');
     const path = this.user.id + '/' + this.uid() + '.' + ext;
     await SB.storageUpload(path, blob, blob.type);
+    if (thumbBlob && type === 'photo') {
+      const tp = path.slice(0, path.lastIndexOf('.')) + '.thumb.jpg';
+      try { await SB.storageUpload(tp, thumbBlob, 'image/jpeg'); } catch (e) { /* miniatura é bônus */ }
+    }
     return { path, type };
   },
 

@@ -32,6 +32,7 @@ async function pushToUserIds(
   userIds: string[],
   title: string,
   body: string,
+  noteId?: string,
 ) {
   const { data: subs, error: sErr } = await supabase
     .from("push_subscriptions")
@@ -46,7 +47,12 @@ async function pushToUserIds(
     Deno.env.get("VAPID_PRIVATE_KEY")!,
   );
 
-  const data = JSON.stringify({ title, body });
+  const data = JSON.stringify({
+    title,
+    body,
+    noteId: noteId || "",
+    url: "./#recados" + (noteId ? "=" + encodeURIComponent(noteId) : ""),
+  });
   let sent = 0;
   let removed = 0;
   for (const s of subs as { endpoint: string; subscription: unknown }[]) {
@@ -111,7 +117,22 @@ serve(async (req) => {
     const fromId = String(rec.from_user_id || "");
     const toName = String(rec.to_name || "").trim();
     const fromName = String(rec.from_name || "").trim() || "Seu amor";
-    const message = String(rec.message || "").trim().slice(0, 140);
+    // Recados v97: metadados viajam num marcador [[CN2:{...}]] na mensagem.
+    // Lacrado NUNCA revela conteúdo no push; conquista mostra o texto humano.
+    const rawMessage = String(rec.message || "").trim();
+    const marker = rawMessage.match(/\[\[CN2:(\{[\s\S]*?\})\]\]/);
+    let kind = "";
+    if (marker) {
+      try { kind = String(JSON.parse(marker[1]).k || ""); } catch (_) { kind = ""; }
+    }
+    const mediaType = String(rec.media_type || "");
+    let message = rawMessage.replace(/\[\[CN2:\{[\s\S]*?\}\]\]/, "").trim();
+    if (kind === "sealed") {
+      message = `🔒 Você recebeu um recado lacrado de ${fromName} — ele abre no momento certo 💌`;
+    } else if (!message && mediaType) {
+      message = mediaType === "audio" ? "🎙️ Áudio" : mediaType === "video" ? "🎥 Vídeo" : "📷 Foto";
+    }
+    message = message.slice(0, 140);
     if (!message) return json({ skipped: "empty" });
 
     const targetIds = new Set<string>();
@@ -143,13 +164,23 @@ serve(async (req) => {
       const t = String(s || "").trim();
       return (!t || /undefined/i.test(t)) ? fb : t;
     };
-    const title = clean(isReply ? `↩️ ${fromName} respondeu seu recado` : `💌 Recado de ${fromName}`, "💌 Novo recadinho");
+    const title = clean(
+      kind === "sealed"
+        ? `🔒 Recado lacrado de ${fromName}`
+        : kind === "win"
+        ? `🏆 Conquista de ${fromName}`
+        : isReply
+        ? `↩️ ${fromName} respondeu seu recado`
+        : `💌 Recado de ${fromName}`,
+      "💌 Novo recadinho",
+    );
     const body = clean(message, "Abre o app pra ver 💕");
     const r = await pushToUserIds(
       supabase,
       [...targetIds],
       title,
       body,
+      rec.id ? String(rec.id) : undefined,
     );
     return json({ kind: isReply ? "reply" : "note", ...r });
   } catch (e) {
