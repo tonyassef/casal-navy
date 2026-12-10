@@ -83,6 +83,11 @@ test('lista de exercícios da Hoje no padrão KORPUS/Navy', () => {
   assert.match(html, /data-bodyfig="front" data-lit="Peito"/, 'mini boneco frente, peito vermelho');
   assert.match(html, /data-bodyfig="back" data-lit="Tríceps"/, 'mini boneco costas, tríceps vermelho');
   assert.equal((html.match(/class="ex-seg on"/g) || []).length, 2, '2 segmentos preenchidos (estado real)');
+  /* régua do KORPUS: 2 de 4 séries = laranja → amarelo, verde só no fim */
+  const segColors = [...html.matchAll(/class="ex-seg on" style="background:(rgb\([\d,]+\))/g)].map(m => m[1]);
+  assert.equal(segColors.length, 2, 'segmentos com cor da régua');
+  assert.notEqual(segColors[0], segColors[1], 'cor avança a cada série');
+  assert.ok(!segColors.includes('rgb(34,197,94)'), 'verde só quando o exercício termina');
   assert.match(html, /aria-label="2 de 4 séries feitas"/, 'segmentos acessíveis');
   assert.match(html, /class="yt-btn" data-yt="0"/, 'play circular abre vídeo como antes');
   assert.match(html, /data-ex="0"/, 'toque no cartão continua abrindo o exercício');

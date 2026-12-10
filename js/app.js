@@ -1240,8 +1240,14 @@ function renderHoje() {
     const w = st ? [st.weight, st.partnerWeight].filter(Boolean).map(esc).join(' + ') : '';
     const muscle = primaryMuscleOf(name) || primaryMuscleOf(ex.nameA) || primaryMuscleOf(ex.nameB);
     const side = muscle && EX_BACK_GROUPS.includes(muscle) ? 'back' : 'front';
-    const segs = Array.from({ length: total }, (_, k) =>
-      `<span class="ex-seg ${k < doneSets ? 'on' : ''}"></span>`).join('');
+    /* segmentos na régua do KORPUS (ordem 10/12): cada série feita
+       ganha a cor da sua posição — vermelho → laranja → amarelo →
+       verde, e verde só quando o exercício termina (última série) */
+    const segs = Array.from({ length: total }, (_, k) => {
+      if (k >= doneSets) return '<span class="ex-seg"></span>';
+      const c = rgbCss(progressRgbAt((k + 1) / total));
+      return `<span class="ex-seg on" style="background:${c};border-color:${c}"></span>`;
+    }).join('');
     h += `<div class="ex ${done?'done':''} ${i === nextIdx ? 'next' : ''}" data-ex="${i}">
       <div class="ex-main">
       <div class="num">${done ? '✓' : (i+1)}</div>

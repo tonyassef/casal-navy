@@ -1,9 +1,9 @@
 /* Casal Navy — service worker: app shell offline-first */
-const CACHE = 'casal-navy-v104';
+const CACHE = 'casal-navy-v105';
 const ASSETS = [
   '.', 'index.html', 'manifest.json',
   'css/style.css', 'css/navytest.css',
-  'js/plans.js', 'js/history_seed.js', 'js/captcha.js?v=2', 'js/sb.js?v=77', 'js/store.js?v=78', 'js/fechamento-core.js?v=1', 'js/recados-core.js?v=1', 'js/app.js?v=92',
+  'js/plans.js', 'js/history_seed.js', 'js/captcha.js?v=2', 'js/sb.js?v=77', 'js/store.js?v=78', 'js/fechamento-core.js?v=1', 'js/recados-core.js?v=1', 'js/app.js?v=93',
   'js/navy-core.js', 'js/navy-videos.js', 'js/navytest.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',
   'img/fundo-casal.svg', 'img/body/body2_frente_base.png', 'img/body/body2_frente_groups.png',
@@ -12,7 +12,7 @@ const ASSETS = [
 // Sem estes o app nem abre nem loga: se algum falhar no precache, a
 // instalação é ABORTADA (nada de skipWaiting) e o SW/cache anterior —
 // bom — continua servindo. Cache furado nunca substitui um cache bom.
-const ESSENTIAL = ['index.html', 'js/fechamento-core.js?v=1', 'js/recados-core.js?v=1', 'js/app.js?v=92', 'js/sb.js?v=77', 'js/store.js?v=78'];
+const ESSENTIAL = ['index.html', 'js/fechamento-core.js?v=1', 'js/recados-core.js?v=1', 'js/app.js?v=93', 'js/sb.js?v=77', 'js/store.js?v=78'];
 self.addEventListener('install', e => {
   // instalação resiliente pros arquivos não-essenciais: se algum falhar/
   // lentar no download, os demais entram no cache mesmo assim.
