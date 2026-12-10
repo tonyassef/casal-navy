@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v116'; // exibida na tela Conta
+const APP_VERSION = 'v117'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -1854,7 +1854,10 @@ function openExercise(i) {
     rw.done = !rw.done; b.classList.toggle('on', rw.done);
     st.doneSets = st.setRows.map(x => !!x.done);
     S.draft.entries[i] = st; saveDraft(); // marca série e já salva
-    if (rw.done) startRestTimer(restToSec(st.rest), name); // série feita → descansa
+    // série feita → descansa, EXCETO na última (igual KORPUS, ordem
+    // do dono 10/12): só volta a abrir se adicionar uma série a mais
+    // (+ série) — aí a marcada deixa de ser a última e descansa.
+    if (rw.done && shouldRestAfterSet(st.setRows)) startRestTimer(restToSec(st.rest), name);
   }));
   // toggles 🔥 aquecimento / D drop por série (flags warm/drop, como no iOS)
   $$('#m-setrows .set-flag').forEach(b => b.addEventListener('click', () => {
@@ -1901,7 +1904,15 @@ function openExercise(i) {
   modalBackdropClose = () => closeExercise(false);
 }
 
-/* timer de descanso flutuante: aparece sozinho ao concluir uma série,
+/* Regra igual KORPUS (ordem do dono 10/12): marcar série abre o
+   descanso, menos quando não resta série de trabalho por fazer —
+   a última não abre; com + série adicionada, volta a abrir porque
+   a nova linha está por fazer. Aquecimento não conta como resto
+   (remainingWorkSets do Expo/nativo). */
+function shouldRestAfterSet(rows) {
+  return (rows || []).some(rw => rw && !rw.done && !rw.warm);
+}
+/* timer de descanso: aparece sozinho ao concluir uma série,
    não bloqueia a tela — dá pra mexer no app enquanto descansa.
    Contagem por timestamp (endAt) + salva no localStorage: continua certa
    mesmo com o app minimizado ou se a página recarregar. */
@@ -1936,19 +1947,15 @@ function startRestTimer(secs, label) {
   setRestBarVisible(true);
   paintRest();
   restTimer.int = setInterval(restTick, 250);
-  if (!isiPhone()) pipWarmup(); // iPhone usa a tela de bloqueio, não o PiP
   lockTimerStart(); // tela de bloqueio (iPhone) + notificação de mídia (Android)
 }
 function restTick() {
   if (!restTimer) return;
   if (restLeft() <= 0) {
-    const wasPip = pipOn;
-    if (wasPip) drawPip(true);
     lockTimerEnd(); // tela de bloqueio mostra BORA!
     lockEnding = true;
-    stopRestTimer(wasPip); // mantém a janela flutuante com "BORA!" por alguns segundos
+    stopRestTimer();
     lockEnding = false;
-    if (wasPip) setTimeout(unfloatTimer, 6000);
     beep();
     try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
     toast('Descanso terminado! Bora 💪🔥');
@@ -1967,15 +1974,13 @@ function paintRest() {
   const mb = $('#rest-min'); if (mb) { mb.textContent = r.min ? '⌃' : '⌄'; mb.title = r.min ? 'Expandir descanso' : 'Minimizar descanso'; }
   const bar = $('#restbar'); if (bar) bar.classList.toggle('paused', !!r.paused);
   const fg = $('#rest-fg'); if (fg) fg.style.width = (100 * left / r.total) + '%';
-  if (pipOn) drawPip(false);
   if (!r.paused) lockTimerPaint(); // atualiza a contagem na tela de bloqueio / mídia
 }
-function stopRestTimer(keepPip) {
+function stopRestTimer() {
   if (restTimer && restTimer.int) clearInterval(restTimer.int);
   restTimer = null;
   persistRest();
   setRestBarVisible(false);
-  if (!keepPip) unfloatTimer();
   if (!lockEnding) lockTimerStop(); // parada manual: limpa a tela de bloqueio
 }
 // botão largo da pílula KORPUS: pausar congela a contagem, continuar retoma
@@ -1987,7 +1992,6 @@ function toggleRestTimer() {
     restTimer.leftMs = null;
     persistRest(); paintRest();
     restTimer.int = setInterval(restTick, 250);
-    if (!isiPhone()) pipWarmup();
     lockTimerStart(); // volta tela de bloqueio / mídia
   } else {
     restTimer.leftMs = Math.max(0, restTimer.endAt - Date.now());
@@ -1995,7 +1999,6 @@ function toggleRestTimer() {
     if (restTimer.int) clearInterval(restTimer.int);
     restTimer.int = null;
     persistRest(); paintRest();
-    if (pipOn) drawPip(false);
     lockTimerStop(); // pausado: limpa tela de bloqueio / mídia até continuar
   }
 }
@@ -2030,110 +2033,18 @@ function resumeRestTimer() {
     restTimer.int = setInterval(restTick, 250);
   } catch (e) {}
 }
-/* ---------- timer flutuante fora do app (Picture-in-Picture) ---------- */
-// Janelinha por cima de outros apps (WhatsApp etc.) — SÓ MANUAL, pelo botão
-// "Flutuar" na pílula do descanso. O PiP automático foi removido: a janela do
-// Chrome aparecia sozinha (e quebrada, sem o timer) toda vez que minimizava.
-let pipVideo = null, pipCanvas = null, pipCtx = null, pipStream = null, pipOn = false;
-
-function pipEnsure() {
-  if (pipCanvas) return true;
-  try {
-    pipCanvas = document.createElement('canvas');
-    pipCanvas.width = 480; pipCanvas.height = 270;
-    pipCtx = pipCanvas.getContext('2d');
-    pipVideo = document.createElement('video');
-    pipVideo.muted = true;
-    pipVideo.playsInline = true;
-    pipVideo.setAttribute('playsinline', '');
-    pipVideo.disablePictureInPicture = false;
-    // (sem autoPictureInPicture: o PiP só abre pelo botão "Flutuar")
-    // fora da tela, mas RENDERIZÁVEL (display:none quebra o PiP no Chrome)
-    pipVideo.style.cssText = 'position:fixed;left:-20px;top:-20px;width:4px;height:4px;opacity:0.01;pointer-events:none;';
-    document.body.appendChild(pipVideo);
-    pipVideo.addEventListener('enterpictureinpicture', () => { pipOn = true; });
-    pipVideo.addEventListener('leavepictureinpicture', () => { pipOn = false; });
-    pipStream = pipCanvas.captureStream(30);
-    pipVideo.srcObject = pipStream;
-    return true;
-  } catch (e) { return false; }
-}
-
-// deixa o vídeo tocando desde o início do descanso (app visível + gesto do usuário)
-function pipWarmup() {
-  if (pipOn) return;
-  if (!pipEnsure()) return;
-  try {
-    drawPip(false);
-    const p = pipVideo.play();
-    if (p && p.catch) p.catch(() => {});
-  } catch (e) {}
-}
-
-// (pipAuto removido: PiP automático desligado — só pelo botão "Flutuar")
-
-function drawPip(done) {
-  if (!pipCtx) return;
-  const W = 480, H = 270;
-  const r = restTimer;
-  const left = r ? restLeft() : 0;
-  const total = (r && r.total) || 1;
-  const g = pipCtx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#16283c'); g.addColorStop(1, '#0b1524');
-  pipCtx.fillStyle = g; pipCtx.fillRect(0, 0, W, H);
-  pipCtx.textAlign = 'center';
-  pipCtx.fillStyle = '#8aa2b8';
-  pipCtx.font = '600 28px system-ui, sans-serif';
-  const label = done ? 'DESCANSO TERMINADO' : ('⏱ ' + (r ? r.label : 'Descanso')).toUpperCase().slice(0, 28);
-  pipCtx.fillText(label, W / 2, 54);
-  pipCtx.fillStyle = done ? '#4ade80' : '#ffffff';
-  pipCtx.font = '800 116px system-ui, sans-serif';
-  pipCtx.fillText(done ? 'BORA!' : fmtT(left), W / 2, 178);
-  pipCtx.fillStyle = '#223448';
-  pipCtx.fillRect(40, 222, W - 80, 18);
-  pipCtx.fillStyle = done ? '#4ade80' : '#1b7cbb';
-  pipCtx.fillRect(40, 222, (W - 80) * (done ? 1 : left / total), 18);
-}
-
-async function floatTimer(quiet) {
-  if (isiPhone()) { if (!quiet) toast('No iPhone o timer vai pra tela de bloqueio 🔒 — é só bloquear a tela'); return; }
-  if (pipOn) { unfloatTimer(); return; }
-  if (!restTimer) { if (!quiet) toast('Inicia um descanso primeiro ⏱'); return; }
-  pipWarmup();
-  try {
-    // espera o vídeo ter dados (no máx. 2s) antes de pedir o PiP
-    for (let i = 0; i < 20 && pipVideo.readyState < 2; i++) await new Promise(r => setTimeout(r, 100));
-    if (pipVideo.requestPictureInPicture) await pipVideo.requestPictureInPicture();
-    else if (pipVideo.webkitSetPresentationMode) pipVideo.webkitSetPresentationMode('picture-in-picture');
-    else throw new Error('sem PiP');
-    if (!quiet) toast('Timer flutuando 🪟 — pode minimizar o app');
-  } catch (e) {
-    if (!quiet) toast('Seu aparelho não suporta janela flutuante 😕');
-  }
-}
-
-async function unfloatTimer() {
-  try {
-    if (document.pictureInPictureElement) await document.exitPictureInPicture();
-    else if (pipVideo && pipVideo.webkitSetPresentationMode) pipVideo.webkitSetPresentationMode('inline');
-  } catch (e) {}
-  pipOn = false;
-}
-
-// PiP automático desligado: minimizar o app NÃO abre mais a janelinha sozinha.
-// Quem quiser o timer flutuando usa o botão "Flutuar" na pílula do descanso.
+/* Botão "Flutuar"/PiP REMOVIDO de vez (ordem do dono 10/12): nada de
+   janelinha por cima de outros apps. O descanso vive na barra
+   inferior; tela de bloqueio/notificação seguem automáticas abaixo. */
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    if (isiPhone() && restTimer) { lockLastTitleSec = -1; iphoneLockPaint(); } // título fresquinho na hora de bloquear
-  }
-  else if (restTimer) pipWarmup();
+  if (document.hidden && isiPhone() && restTimer) { lockLastTitleSec = -1; iphoneLockPaint(); } // título fresquinho na hora de bloquear
 });
 window.addEventListener('pagehide', () => {
   if (isiPhone() && restTimer) { lockLastTitleSec = -1; iphoneLockPaint(); }
 });
 
 /* ---------- timer na tela de bloqueio ---------- */
-// ANDROID: PiP flutuante + Media Session (notificação).
+// ANDROID: Media Session (notificação).
 // iPHONE: o iOS não tem Media Session API nem PiP — o caminho nativo é um
 // <audio> tocando (silêncio): o iOS mostra o widget "Tocando agora" na tela
 // de bloqueio sozinho, lendo o TÍTULO da página como contagem regressiva.
@@ -2261,23 +2172,10 @@ function beepCtx() {
   } catch (e) { return null; }
 }
 
-// iPhone: dispara o timer NATIVO do iOS via app Atalhos (configurado uma vez na aba Conta).
-// Contagem na tela de bloqueio, Dynamic Island, e toca mesmo no silencioso.
-function iphoneNativeTimer() {
-  if (!restTimer) { toast('Inicia um descanso primeiro ⏱'); return; }
-  const secs = restLeft();
-  if (secs <= 0) return;
-  try {
-    window.location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent('DescansoCasalNavy') + '&input=text&text=' + secs;
-  } catch (e) { toast('Crie o atalho DescansoCasalNavy no app Atalhos 📲'); }
-}
-
 /* barra de descanso fixa embaixo (v104): sem arrastar e sem posição
    salva — o lugar dela é acima da navegação, igual ao KORPUS. */
 function initRestBar() {
   try { localStorage.removeItem('cn_rest_pos'); } catch (e) {}
-  // no iPhone o botão vira o timer nativo (via Atalhos)
-  if (isiPhone()) { const fb = $('#rest-float'); if (fb) { fb.textContent = '⏱ Timer'; fb.title = 'Usar o timer nativo do iPhone'; fb.setAttribute('aria-label', 'Usar o timer nativo do iPhone'); } }
 }
 function fmtT(s){ return pad(Math.floor(s/60)) + ':' + pad(s%60); }
 function beep(){
@@ -5469,14 +5367,6 @@ function renderConta() {
     <label class="lbl">Link da playlist</label><input id="c-spotify" placeholder="https://open.spotify.com/playlist/..." value="${esc((S.meta&&S.meta.spotify_playlist)||DEFAULT_SPOTIFY)}">
     <button class="btn primary" id="c-spsave">Salvar playlist</button></div>`;
 
-  if (isiPhone()) h += `<div class="card"><h3>⏱ Timer nativo do iPhone</h3>
-    <div class="sub">Faz o descanso usar o <b>timer de verdade do iPhone</b>: contagem na tela de bloqueio, sem atraso e toca mesmo no silencioso. Configure <b>uma vez só</b>:</div>
-    <div class="sub" style="text-align:left">1️⃣ Abra o app <b>Atalhos</b> → toque em <b>+</b><br>
-    2️⃣ Adicione a ação <b>“Iniciar Timer”</b> (do app Relógio)<br>
-    3️⃣ Toque na <b>duração</b> → escolha <b>Entrada do Atalho</b><br>
-    4️⃣ Toque no nome no topo e chame de <b>DescansoCasalNavy</b> → OK</div>
-    <div class="sub">Depois é só tocar no botão <b>⏱ Timer</b> da barra do descanso. ✅</div></div>`;
-
   h += `<button class="btn danger" id="c-logout">Sair da conta</button>`;
   h += `<div class="sub" style="text-align:center;margin-top:10px" id="app-ver">versão do app: ${APP_VERSION} — <span style="text-decoration:underline">toque para verificar atualização</span></div>`;
   h += `<div style="text-align:center;margin-top:8px"><button class="btn" id="force-upd" style="font-size:13px;padding:8px 16px">Forçar atualização 🔄</button></div>`;
@@ -5675,7 +5565,7 @@ $$('#tabbar button').forEach(b => b.addEventListener('click', () => {
 
 document.addEventListener('DOMContentLoaded', boot);
 
-/* botoes do timer de descanso flutuante */
+/* botoes da barra de descanso */
 document.addEventListener('click', e => {
   if (e.target && e.target.id === 'rest-minus' && restTimer) {
     // −10s: passo da pílula KORPUS (ordem do Antonio, COD-03 — o iOS
@@ -5700,10 +5590,6 @@ document.addEventListener('click', e => {
   if (e.target && e.target.id === 'rest-min' && restTimer) {
     restTimer.min = !restTimer.min;
     persistRest(); setRestBarVisible(true); paintRest();
-  }
-  if (e.target && e.target.id === 'rest-float') {
-    if (isiPhone()) iphoneNativeTimer();
-    else floatTimer();
   }
   if (e.target && e.target.id === 'rest-stop') stopRestTimer();
 });

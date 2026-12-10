@@ -6,9 +6,8 @@
 // tabbar) caía por cima do Salvar/Voltar sem rolagem que alcançasse.
 // Correção: mesmo respiro no .modal-card (cheia e minimizada) +
 // separação visual embaixo da barra (borda dourada + sombra).
-// Acréscimo do dono: o quadradinho 🪟 no canto da barra era o botão
-// de flutuar/PiP sem explicação — agora rotulado "🪟 Flutuar"
-// (no iPhone, "⏱ Timer" = timer nativo via Atalhos).
+// (v117: o botão de flutuar/PiP foi REMOVIDO de vez por ordem do
+// dono — regressão em rest-ultima-serie-v117.test.js.)
 const fs = require('fs'), assert = require('node:assert/strict');
 const css = fs.readFileSync(__dirname + '/../css/style.css', 'utf8');
 const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
@@ -63,18 +62,12 @@ for (const id of ['nt-ed-save', 'nt-ed-close']) assert.ok(navy.includes(`id="${i
 assert.match(app, /function setRestBarVisible[\s\S]*?classList\.toggle\('rest-on'/);
 assert.match(app, /classList\.toggle\('rest-mini'/);
 
-// 5) botão de flutuar autoexplicativo (era só o emoji 🪟)
-assert.match(html, /id="rest-float"[^>]*>🪟 Flutuar<\/button>/, 'flutuar sem rótulo escrito');
-assert.match(html, /id="rest-float"[^>]*aria-label="Flutuar o cronômetro fora do app"/);
-assert.match(css, /\.rest-float-btn\{[^}]*white-space:nowrap;/);
-assert.match(css, /\.restbar\.mini #rest-float[^{]*\{display:none;/, 'minimizada segue sem o botão de flutuar');
-// iPhone: mesmo botão vira o timer nativo, também rotulado, e a
-// instrução da Conta aponta pro rótulo novo
-assert.match(app, /fb\.textContent = '⏱ Timer'/);
-assert.match(app, /botão <b>⏱ Timer<\/b> da barra do descanso/);
+// 5) v117: sem botão de flutuar na barra (removido de vez)
+assert.ok(!html.includes('id="rest-float"'), 'botão Flutuar voltou pra barra');
+assert.ok(!css.includes('.rest-float-btn'), 'CSS do botão Flutuar voltou');
 
-// 6) versão v116 amarrada (SW + app + CSS no index)
-assert.match(sw, /const CACHE = 'casal-navy-v116';/);
-assert.match(app, /APP_VERSION = 'v116'/);
-assert.ok(html.includes('css/style.css?v=116'));
+// 6) versão v117 amarrada (SW + app + CSS no index)
+assert.match(sw, /const CACHE = 'casal-navy-v117';/);
+assert.match(app, /APP_VERSION = 'v117'/);
+assert.ok(html.includes('css/style.css?v=117'));
 console.log('restbar-modal-v116 ok');
