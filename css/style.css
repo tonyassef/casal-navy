@@ -408,3 +408,64 @@ video.note-media{max-height:340px;}
 .set-flag{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--muted);font-size:13px;font-weight:700;padding:0;cursor:pointer;}
 .set-flag.on{background:var(--card2);border-color:var(--accent);color:var(--text);}
 .setrow .set-done{width:100%;}
+
+/* ===== REDESIGN 10/12/2026 (ordem do Antonio): bordas azul-marinho,
+   pílulas de destaque azul escuro 3D com letras douradas, mapa
+   anatômico. Fundo claro mantido — bonito e suave, sem carregar. */
+:root{--navy:#0b2a4a;--navy-2:#123a63;--gold-l:#f2b632;}
+.card,.ex,.kpi,.note,.log-item,.album-ph,.plates-panel,canvas.chart,
+.mural-rep,.cmsg.assistant,.plan-ex,.duel-bar,.hm-d{
+  border:1.5px solid var(--navy);}
+.checkin-card{border:1.5px solid var(--navy);}
+.note-banner{border:1.5px solid var(--navy);}
+.note.reply{border-left:3px solid var(--navy);}
+.card{box-shadow:0 2px 10px rgba(11,42,74,.08);}
+.ex{box-shadow:0 1px 6px rgba(11,42,74,.07);}
+input,select,textarea{border:1.5px solid #7aa7c7;}
+input:focus,select:focus,textarea:focus{border-color:var(--navy);}
+/* pílulas/botões de destaque: azul escuro 3D, letras douradas */
+.badge,.btn.primary,.seg button.active,.profchip.active,.tab.active,
+.ab-toggle button.active,.plates-bar.on,.cal-day.sel{
+  background:linear-gradient(180deg,#1d4e7e 0%,var(--navy-2) 45%,var(--navy) 100%);
+  color:var(--gold-l);border:1px solid #061c33;
+  box-shadow:0 3px 8px rgba(11,42,74,.35),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -2px 4px rgba(0,0,0,.35);
+  text-shadow:0 1px 1px rgba(0,0,0,.5);}
+.badge{padding:5px 12px;letter-spacing:.02em;}
+.btn.primary{border-radius:14px;}
+.btn.primary:active,.badge:active{transform:translateY(1px);
+  box-shadow:0 1px 4px rgba(11,42,74,.35),inset 0 1px 0 rgba(255,255,255,.25),inset 0 -1px 2px rgba(0,0,0,.35);}
+.ex .num{background:linear-gradient(180deg,#1d4e7e,var(--navy));color:var(--gold-l);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 5px rgba(11,42,74,.3);}
+.ex.done .num{background:var(--ok);color:#fff;}
+/* calendário: quadradinho fino em cada dia */
+.cal-day{border:1px solid rgba(11,42,74,.45);border-radius:8px;}
+.cal-day.dim{border-color:rgba(11,42,74,.18);}
+.cal-day.has{background:#dceefb;}
+.cal-day.today{border:2px solid var(--gold);color:var(--navy);}
+.cal-day.sel{color:var(--gold-l);}
+.cal-day.sel::after{background:var(--gold-l);}
+/* Fechamento PRT no Hoje: letra branca/clara legível sobre o marinho */
+#hoje-navy-card{color:#eef3f9;border:1.5px solid var(--gold);}
+#hoje-navy-card h3{color:var(--gold-l);}
+#hoje-navy-card p,#hoje-navy-card .sub{color:#d7e7f7;}
+#hoje-navy-card b{color:#fff;}
+/* mapa anatômico (Plano + recuperação no Hoje) */
+.mmap-wrap{display:flex;gap:8px;align-items:flex-start;}
+.mmap-svg{flex:1;min-width:0;max-width:300px;margin:0 auto;display:block;}
+.mmap-side{flex:1;min-width:120px;}
+.mmap-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;}
+.mmap-chip{border:1.5px solid var(--navy);background:#fff;color:var(--navy);
+  border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;cursor:pointer;}
+.mmap-chip.on{background:linear-gradient(180deg,#1d4e7e,var(--navy));color:var(--gold-l);
+  box-shadow:0 3px 8px rgba(11,42,74,.35),inset 0 1px 0 rgba(255,255,255,.35);}
+.mmap-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12.5px;color:var(--muted);margin-top:6px;}
+.mmap-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid rgba(11,42,74,.4);}
+.rec-row{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  padding:5px 0;border-bottom:1px solid #dceefb;font-size:13.5px;}
+.rec-row:last-child{border-bottom:0;}
+.rec-pill{flex:none;font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px;color:#fff;}
+.rec-pill.fat{background:var(--muscle-fatigued);}
+.rec-pill.rec{background:var(--muscle-recovering);color:#231600;}
+.rec-pill.rdy{background:var(--muscle-ready);}
+@media (max-width:380px){.mmap-wrap{flex-direction:column;align-items:stretch;}
+  .mmap-svg{max-width:260px;}}

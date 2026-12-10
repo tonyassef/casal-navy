@@ -465,6 +465,113 @@ function latestTodayLog() {
    mantida como no-op para não quebrar chamadas antigas. */
 function advanceRotation() {}
 
+
+/* ===== MAPA ANATÔMICO (redesign 10/12/2026) =====
+   SVG próprio frente/costas nas cores do Navy; quem chama decide a
+   cor de cada grupo (Plano: vermelho = músculo do dia; Hoje:
+   vermelho/amarelo/verde = recuperação). */
+const MMAP_GROUPS = ['Peito','Ombro','Bíceps','Tríceps','Costas','Quadríceps','Posterior','Glúteo','Panturrilha'];
+function mmapExpand(groups) {
+  const out = new Set();
+  (groups || []).forEach(g => {
+    if (g === 'Pernas') ['Quadríceps','Posterior','Glúteo','Panturrilha'].forEach(x => out.add(x));
+    else if (MMAP_GROUPS.includes(g)) out.add(g);
+  });
+  return [...out];
+}
+function muscleMapSVG(colorOf) {
+  const c = g => colorOf(g) || '#bcd9f7';
+  const m = (g, shape) => shape.replace('FILL', c(g));
+  const body = cx => `
+    <circle cx="${cx}" cy="22" r="13" fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>
+    <path d="M${cx-20} 44 Q${cx} 36 ${cx+20} 44 L${cx+16} 108 Q${cx} 116 ${cx-16} 108 Z"
+      fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>
+    <path d="M${cx-20} 46 L${cx-34} 104 Q${cx-35} 112 ${cx-28} 112 Q${cx-22} 112 ${cx-20} 104 L${cx-14} 58 Z"
+      fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>
+    <path d="M${cx+20} 46 L${cx+34} 104 Q${cx+35} 112 ${cx+28} 112 Q${cx+22} 112 ${cx+20} 104 L${cx+14} 58 Z"
+      fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>
+    <path d="M${cx-16} 108 L${cx-13} 168 L${cx-11} 214 Q${cx-11} 220 ${cx-5} 220 Q${cx} 220 ${cx-1} 214 L${cx-2} 118 Z"
+      fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>
+    <path d="M${cx+16} 108 L${cx+13} 168 L${cx+11} 214 Q${cx+11} 220 ${cx+5} 220 Q${cx} 220 ${cx+1} 214 L${cx+2} 118 Z"
+      fill="#dceefb" stroke="#0b2a4a" stroke-width="1.5"/>`;
+  const front = body(55) +
+    m('Ombro', '<ellipse cx="33" cy="52" rx="10" ry="9" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Ombro', '<ellipse cx="77" cy="52" rx="10" ry="9" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Peito', '<path d="M37 50 Q55 44 73 50 L71 74 Q55 80 39 74 Z" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Bíceps', '<ellipse cx="27" cy="76" rx="7" ry="15" transform="rotate(8 27 76)" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Bíceps', '<ellipse cx="83" cy="76" rx="7" ry="15" transform="rotate(-8 83 76)" fill="FILL" stroke="#0b2a4a"/>') +
+    '<rect x="44" y="80" width="22" height="28" rx="6" fill="#bcd9f7" stroke="#0b2a4a"/>' +
+    m('Quadríceps', '<ellipse cx="43" cy="140" rx="10" ry="26" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Quadríceps', '<ellipse cx="67" cy="140" rx="10" ry="26" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Panturrilha', '<ellipse cx="42" cy="190" rx="7" ry="18" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Panturrilha', '<ellipse cx="68" cy="190" rx="7" ry="18" fill="FILL" stroke="#0b2a4a"/>');
+  const back = body(165) +
+    m('Ombro', '<ellipse cx="143" cy="52" rx="10" ry="9" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Ombro', '<ellipse cx="187" cy="52" rx="10" ry="9" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Costas', '<path d="M147 48 Q165 42 183 48 L180 92 Q165 98 150 92 Z" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Tríceps', '<ellipse cx="137" cy="76" rx="7" ry="15" transform="rotate(8 137 76)" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Tríceps', '<ellipse cx="193" cy="76" rx="7" ry="15" transform="rotate(-8 193 76)" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Glúteo', '<path d="M148 100 Q165 94 182 100 L180 118 Q165 124 150 118 Z" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Posterior', '<ellipse cx="153" cy="142" rx="10" ry="24" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Posterior', '<ellipse cx="177" cy="142" rx="10" ry="24" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Panturrilha', '<ellipse cx="152" cy="190" rx="8" ry="19" fill="FILL" stroke="#0b2a4a"/>') +
+    m('Panturrilha', '<ellipse cx="178" cy="190" rx="8" ry="19" fill="FILL" stroke="#0b2a4a"/>');
+  return `<svg class="mmap-svg" viewBox="0 0 220 248" role="img" aria-label="Mapa anatômico frente e costas">${front}${back}` +
+    '<text x="55" y="242" text-anchor="middle" font-size="12" font-weight="700" fill="#0b2a4a">Frente</text>' +
+    '<text x="165" y="242" text-anchor="middle" font-size="12" font-weight="700" fill="#0b2a4a">Costas</text></svg>';
+}
+/* Recuperação estimada pelos últimos treinos registrados por grupo:
+   treinou hoje/ontem = fatigado (vermelho); há 2–3 dias = recuperando
+   (amarelo); 4+ dias ou sem registro recente = pronto (verde). */
+function recoveryByGroup() {
+  const last = {};
+  (S.logs || []).forEach(l => {
+    if (!l || !l.log_date) return;
+    mmapExpand(muscleGroupsOf(l.day_label)).forEach(g => {
+      if (!last[g] || l.log_date > last[g]) last[g] = l.log_date;
+    });
+  });
+  const today = new Date(todayISO() + 'T12:00:00');
+  const out = {};
+  MMAP_GROUPS.forEach(g => {
+    if (!last[g]) { out[g] = { state: 'rdy', label: 'pronto', days: null }; return; }
+    const days = Math.round((today - new Date(last[g] + 'T12:00:00')) / 864e5);
+    out[g] = days <= 1 ? { state: 'fat', label: 'fatigado', days }
+      : days <= 3 ? { state: 'rec', label: 'recuperando', days }
+      : { state: 'rdy', label: 'pronto', days };
+  });
+  return out;
+}
+function recoveryCard() {
+  const rec = recoveryByGroup();
+  const colors = { fat: '#e11d2a', rec: '#f5a524', rdy: '#22c55e' };
+  const rows = MMAP_GROUPS.map(g => {
+    const r = rec[g];
+    const when = r.days == null ? 'sem registro' : r.days === 0 ? 'hoje' : r.days === 1 ? 'ontem' : 'há ' + r.days + ' dias';
+    return `<div class="rec-row"><span>${g} <small style="color:var(--muted)">· ${when}</small></span><span class="rec-pill ${r.state}">${r.label}</span></div>`;
+  }).join('');
+  return `<div class="card"><h3>🗺️ Mapa de recuperação</h3>
+    <div class="mmap-wrap">${muscleMapSVG(g => colors[rec[g].state])}
+    <div class="mmap-side">${rows}</div></div>
+    <div class="mmap-legend"><span><i style="background:#e11d2a"></i>fatigado</span>
+    <span><i style="background:#f5a524"></i>recuperando</span>
+    <span><i style="background:#22c55e"></i>pronto</span></div>
+    <div class="sub" style="margin-top:6px">Estimativa pelos últimos treinos registrados de cada grupo.</div></div>`;
+}
+function planMapCard() {
+  const days = S.plan.days;
+  if (!days.length) return '';
+  if (S.planMapIdx == null || S.planMapIdx >= days.length) S.planMapIdx = Math.min(S.todayIdx || 0, days.length - 1);
+  const sel = days[S.planMapIdx];
+  const lit = new Set(mmapExpand(muscleGroupsOf(dayLabel(sel))));
+  const chips = days.map((d, i) =>
+    `<button type="button" class="mmap-chip ${i === S.planMapIdx ? 'on' : ''}" data-planmap="${i}">${esc(d.day)}</button>`).join('');
+  return `<div class="card"><h3>🗺️ Músculo do dia</h3>
+    <div class="mmap-chips">${chips}</div>
+    ${muscleMapSVG(g => lit.has(g) ? '#e11d2a' : null)}
+    <div class="sub" style="text-align:center;margin-top:6px"><b>${esc(dayLabel(sel))}</b> — em vermelho, o músculo que esse plano trabalha.</div></div>`;
+}
+
 function renderHoje() {
   const days = S.plan.days;
   if (!days.length) { $('#hoje-content').innerHTML = '<div class="card">Nenhum dia no plano. Vá em Plano para montar.</div>'; return; }
@@ -499,6 +606,7 @@ function renderHoje() {
     ? `<div class="card" style="border:2px solid #34c759"><div class="sub">✅ <b>${doneToday ? 'Treino de hoje já concluído' : 'Treino desse dia já concluído'}</b> — registrado no calendário com os pesos.${doneToday ? ' O plano do dia continua o mesmo.' : ''}</div></div>`
     : '');
 
+  h += recoveryCard();
   d.exercises.forEach((ex, i) => {
     const st = isDraftDay && draft.entries[i];
     const done = st && st.doneSets && st.doneSets.length && st.doneSets.every(Boolean) && st.doneSets.length >= parseInt(st.sets || ex.sets || 0);
@@ -2675,6 +2783,7 @@ function renderPlano() {
   const days = S.plan.days;
   let h = `<div class="card"><div class="day-head"><h3>${esc(S.plan.name || 'Meu plano')}</h3>
     ${S.editPlan?'<span class="badge gold">editando</span>':''}</div>`;
+  if (!S.editPlan) h = planMapCard() + h;
   if (!S.editPlan) {
     days.forEach((d, di) => {
       h += `<div class="section-title">${esc(dayLabel(d))}</div>`;
@@ -2723,6 +2832,7 @@ function renderPlano() {
       <button class="btn" id="p-cancel">Cancelar</button></div>`;
   }
   $('#plano-content').innerHTML = h;
+  $$('#plano-content .mmap-chip').forEach(b => b.addEventListener('click', () => { S.planMapIdx = +b.dataset.planmap; renderPlano(); }));
   $$('#plano-content .yt-btn').forEach(b => b.addEventListener('click', () => {
     const ex = S.plan.days[+b.dataset.ytday].exercises[+b.dataset.ytex];
     window.open(ytUrlFor(ex, 'A'), '_blank');

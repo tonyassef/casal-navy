@@ -83,6 +83,52 @@ function ntRing(pts, label, value, miss) {
     '<div class="nt-evname">' + label + '</div><div class="nt-evval">' + value + '</div>' +
     (miss ? '<div class="nt-evmiss">' + miss + '</div>' : '') + '</div>';
 }
+
+/* Hero do ciclo (redesign 10/12/2026): contagem regressiva pra prova,
+   progresso das 5 semanas, semanas em pílulas e marcos — emoção sem
+   carregar. Só leitura dos dados que já existem (ciclo/testes/sessões). */
+function ntHeroHtml() {
+  if (!NT.cycle) return '';
+  const week = ntWeek();
+  const start = NT.cycle.created_at ? new Date(NT.cycle.created_at) : new Date();
+  const elapsed = Math.max(0, Math.min(35, Math.floor((Date.now() - start.getTime()) / 86400000) + 1));
+  const pct = Math.round(elapsed / 35 * 100);
+  let ringNum, ringLbl, headline, sub;
+  if (NT.cycle.test_date) {
+    const days = Math.ceil((new Date(NT.cycle.test_date + 'T12:00:00') - new Date(todayISO() + 'T12:00:00')) / 86400000);
+    ringNum = days < 0 ? '🏁' : days;
+    ringLbl = days === 1 ? 'dia p/ prova' : 'dias p/ prova';
+    headline = days < 0 ? 'Dia de prova chegou ⚓' : days === 0 ? 'É hoje! Boa prova ⚓' :
+      'Faltam ' + days + (days === 1 ? ' dia' : ' dias') + ' pra prova ⚓';
+    sub = 'Prova em ' + NT.cycle.test_date.split('-').reverse().join('/') + ' · Semana ' + week + ' de 5';
+  } else {
+    ringNum = week + '/5'; ringLbl = 'semana';
+    headline = 'Semana ' + week + ' de 5 ⚓';
+    sub = 'Curso de 5 semanas rumo ao PRT';
+  }
+  const ringPct = NT.cycle.test_date ? pct : Math.round(week / 5 * 100);
+  const dots = [1,2,3,4,5].map(w =>
+    '<span class="nt-week-dot' + (w < week ? ' done' : w === week ? ' now' : '') + '">SEM ' + w + '</span>').join('');
+  const doneSessions = NT.sessions.filter(x => x && x.status === 'done').length;
+  const base = ntBaseTest();
+  const miles = [
+    ['Diagnóstico feito', !!base],
+    ['1º treino do curso', doneSessions >= 1],
+    ['5 treinos', doneSessions >= 5],
+    ['Metade do curso', week >= 3],
+    ['Semana da prova', week >= 5],
+  ].map(([label, hit]) => '<span class="nt-mile' + (hit ? ' hit' : '') + '">' + (hit ? '★ ' : '☆ ') + label + '</span>').join('');
+  return '<div class="nt-hero"><div class="nt-hero-top">' +
+    '<div class="nt-count-ring" style="background:conic-gradient(#f2b632 ' + (ringPct * 3.6) + 'deg,#1f5c9e 0deg)">' +
+    '<div class="nt-count-in"><b>' + ringNum + '</b><small>' + ringLbl + '</small></div></div>' +
+    '<div class="nt-hero-main"><h3>' + headline + '</h3><p>' + sub + '</p>' +
+    '<p>' + doneSessions + (doneSessions === 1 ? ' treino concluído' : ' treinos concluídos') + ' no curso</p></div></div>' +
+    '<div class="nt-week-dots">' + dots + '</div>' +
+    '<div class="nt-progress"><div style="width:' + pct + '%"></div></div>' +
+    '<p class="nt-muted" style="margin:0">Dia ' + elapsed + ' de 35 do curso · ' + pct + '% do caminho</p>' +
+    '<div class="nt-miles">' + miles + '</div></div>';
+}
+
 function renderNavyDash() {
   const el = $('#navy-content');
   const head = '<img class="nt-header" src="img/navy-header.jpg" alt="Navy Test — Casal Navy">';
@@ -106,8 +152,7 @@ function renderNavyDash() {
   const base = ntBaseTest();
   const week = ntWeek();
   let html = head + '<div class="nt-body">';
-  html += '<p class="nt-muted" style="margin:2px 0 10px">Ciclo de 5 semanas · Semana ' + week + ' de 5' +
-    (NT.cycle.test_date ? ' · Prova em ' + NT.cycle.test_date.split('-').reverse().join('/') : '') + '</p>';
+  html += ntHeroHtml();
   if (!base) {
     html += '<div class="nt-card"><h3>Diagnóstico PRT</h3>' +
       '<p class="nt-muted">Antes de montar o treino, ela faz o PRT completo uma vez: flexões em 2 min, prancha e 1,5 milha, na ordem oficial com os descansos cronometrados. É desse resultado que saem todas as cargas.</p>' +
@@ -128,7 +173,7 @@ function renderNavyDash() {
     const kind = ntTodayKind();
     const presc = NavyCore.prescribeWeek(prt, week);
     const doneToday = NT.sessions.some(s2 => s2.planned_on === todayISO() && s2.status === 'done');
-    html += '<div class="nt-card" style="margin-top:12px"><h3>Treino de hoje' + (doneToday ? ' ✓ feito' : '') + '</h3>' + ntTodaySummary(kind, presc) +
+    html += '<div class="nt-card nt-today" style="margin-top:12px"><h3>⭐ Treino de hoje' + (doneToday ? ' ✓ feito' : '') + '</h3>' + ntTodaySummary(kind, presc) +
       (doneToday ? '<p class="nt-muted">Treino de hoje concluído e salvo ⚓</p>' : '') +
       (kind !== 'rest' && kind !== 'prt' ? '<button class="nt-btn gold" id="nt-start-session">' + (doneToday ? 'Treinar de novo' : 'Começar treino') + '</button>' : '') +
       (kind === 'prt' ? '<button class="nt-btn gold" id="nt-start-prt">Fazer o PRT simulado</button>' : '') +
@@ -351,6 +396,7 @@ function renderNavyCiclo() {
   let html = head + '<div class="nt-body"><button class="nt-btn ghost" id="nt-back">← Voltar</button>' +
     '<h3 class="nt-cycle-title">🗓️ Meu ciclo — curso de 5 semanas</h3>' +
     '<p class="nt-muted">O PRT é a prova final do curso. Antes dele: treino Navy dia a dia, mesclado com a academia — dia Navy forte substitui o plano do dia, a fila A–F roda nos outros.</p>';
+  html += ntHeroHtml();
   if (!base) {
     html += '<div class="nt-card"><h3>Falta o diagnóstico</h3>' +
       '<p class="nt-muted">A estrutura do ciclo já está montada aqui embaixo. As cargas de cada dia (reps, segundos, ritmo) saem do diagnóstico PRT — faz ele uma vez e o curso inteiro se preenche.</p>' +
