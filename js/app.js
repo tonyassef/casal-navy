@@ -341,6 +341,116 @@ function rotationBase() {
   return { date: String(S.meta.rotation_base_date), idx: norm(S.meta.rotation_base_idx || 0) };
 }
 
+/* ================= CURSO NAVY × ACADEMIA (CURSO-04) =================
+   Mescla decidida pelo Antonio: dia Navy FORTE (flexão forte, bloco de
+   2 min, tiros de 800 m, PRT) SUBSTITUI a academia e a fila A–F anda
+   (o plano substituído volta no próximo dia de academia — nenhum some);
+   dia leve/recovery/técnica/corrida leve mantém a academia; descanso
+   do curso = sem academia (fila também pausa).
+   Adaptador mínimo (marcado): se o núcleo ganhar buildCyclePlan
+   (CURSO-01, devolvendo gymPlan por dia), usa ele; senão deriva do
+   WEEK_LAYOUT + início do ciclo. Lê o estado Navy do localStorage
+   direto (o NT só carrega ao abrir a aba Navy) — sem tocar no NT. */
+const NAVY_STRONG_KINDS = { push_strong: 1, push_two_min: 1, run_800: 1, prt: 1 };
+const NAVY_KIND_LABEL = {
+  prt: 'PRT simulado', push_strong: 'Flexão forte', push_two_min: 'Blocos de 2 min',
+  run_800: 'Tiros de 800 m', push_technique: 'Flexão técnica', long_run: 'Corrida leve longa',
+  recovery: 'Recovery leve', light: 'Dia leve', rest: 'Descanso',
+};
+let _navyStateCache = { raw: null, state: null };
+function navyCourseState() {
+  try {
+    const key = 'navytest_v1_' + (Store.user ? Store.user.id : 'anon');
+    const raw = localStorage.getItem(key);
+    if (raw === _navyStateCache.raw) return _navyStateCache.state;
+    const d = raw ? JSON.parse(raw) : null;
+    const state = (d && d.cycle && !d.cycle.closed_at) ? d : null;
+    _navyStateCache = { raw, state };
+    return state;
+  } catch (e) { return null; }
+}
+function navyModeOf(kind) {
+  if (NAVY_STRONG_KINDS[kind]) return 'strong';
+  if (kind === 'rest') return 'rest';
+  return 'light';
+}
+function navyDayFor(dateISO) {
+  const st = navyCourseState();
+  if (!st || !dateISO || typeof NavyCore === 'undefined') return null;
+  // Adaptador CURSO-01: buildCyclePlan(ciclo) -> dias com date/kind/gymPlan.
+  try {
+    if (typeof NavyCore !== 'undefined' && NavyCore.buildCyclePlan) {
+      const plan = NavyCore.buildCyclePlan(st.cycle);
+      const list = Array.isArray(plan) ? plan : (plan && plan.days);
+      const hit = list && list.find(x => x && (x.date === dateISO || x.planned_on === dateISO));
+      if (hit && hit.kind) {
+        return { week: hit.week || 1, kind: hit.kind, mode: navyModeOf(hit.kind),
+                 gymPlan: hit.gymPlan != null ? hit.gymPlan : null, done: navyDoneOn(st, dateISO) };
+      }
+      if (list && list.length) return null; // fora do ciclo montado
+    }
+  } catch (e) { /* cai pra derivação local */ }
+  const startISO = String(st.cycle.created_at || '').slice(0, 10);
+  if (!startISO) return null;
+  const days = Math.round((new Date(dateISO + 'T12:00:00') - new Date(startISO + 'T12:00:00')) / 864e5);
+  if (days < 0 || days >= 35) return null; // ciclo de 5 semanas
+  const week = Math.floor(days / 7) + 1;
+  const dow = (new Date(dateISO + 'T12:00:00').getDay() + 6) % 7; // Seg = 0
+  const kind = NavyCore.WEEK_LAYOUT[week][dow];
+  return { week, kind, mode: navyModeOf(kind), gymPlan: null, done: navyDoneOn(st, dateISO) };
+}
+function navyDoneOn(st, dateISO) {
+  return (st.sessions || []).some(s => s && s.planned_on === dateISO && s.status === 'done')
+      || (st.tests || []).some(t => t && t.taken_on === dateISO);
+}
+/* Dias sem academia (forte/descanso) entre a âncora da rotação (ou o
+   início do ciclo, o que vier depois) e a data em vista — é o que pausa
+   a fila: pos = base + dias corridos − dias sem academia. Assinado pra
+   navegar pra datas passadas sem desencontrar a fila. */
+function navyNonGymDaysBefore(dateISO, baseDateISO) {
+  const st = navyCourseState();
+  if (!st) return 0;
+  const startISO = String(st.cycle.created_at || '').slice(0, 10);
+  if (!startISO) return 0;
+  const lo = startISO > baseDateISO ? startISO : baseDateISO;
+  const step = dateISO >= lo ? 1 : -1;
+  let count = 0;
+  const isoOf = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+  const cur = new Date(lo + 'T12:00:00');
+  for (let i = 0; i < 400; i++) {
+    const iso = isoOf(cur);
+    if (step > 0 ? iso >= dateISO : iso <= dateISO) break;
+    const prev = new Date(cur); prev.setDate(prev.getDate() - 1);
+    const d = navyDayFor(step > 0 ? iso : isoOf(prev));
+    if (d && d.mode !== 'light') count += step;
+    cur.setDate(cur.getDate() + step);
+  }
+  return count;
+}
+function navyCourseCard(navy) {
+  if (!navy) return '';
+  const label = NAVY_KIND_LABEL[navy.kind] || navy.kind;
+  let summary = '';
+  try {
+    const st = navyCourseState();
+    const base = st && (st.tests || []).find(t => t && t.is_valid !== false && t.pushups != null);
+    if (base && typeof ntTodaySummary === 'function') {
+      summary = ntTodaySummary(navy.kind, NavyCore.prescribeWeek(
+        { pushups: base.pushups, plankSec: base.plank_s, runSec: base.run_s }, navy.week));
+    } else if (!base && navy.kind !== 'rest') {
+      summary = '<p style="margin:0">Diagnóstico PRT pendente — é dele que saem as cargas do curso.</p>';
+    }
+  } catch (e) {}
+  const btn = navy.done ? 'Ver na aba Navy ⚓'
+    : navy.mode === 'rest' ? 'Ver o curso ⚓' : 'Começar na aba Navy ⚓';
+  return `<div class="nt-card" id="hoje-navy-card">
+    <h3>⚓ Curso Navy · Semana ${navy.week} de 5</h3>
+    <p style="margin:0 0 4px"><b>${esc(label)}</b>${navy.done ? ' · ✅ feito hoje' : ''}</p>
+    ${summary}
+    <button class="nt-btn gold" id="hoje-navy-go">${btn}</button>
+  </div>`;
+}
+
 function computeTodayIdx() {
   const days = S.plan.days, n = days.length || 1;
   const norm = x => ((x % n) + n) % n;
@@ -348,7 +458,8 @@ function computeTodayIdx() {
   const b = new Date(base.date + 'T12:00:00');
   const c = new Date(S.todayDate + 'T12:00:00');
   const diff = Math.round((c - b) / 864e5);
-  let pos = norm(base.idx + diff);
+  // CURSO-04: dia forte/descanso do Navy não consome plano da fila A–F.
+  let pos = norm(base.idx + diff - navyNonGymDaysBefore(S.todayDate, base.date));
   // se já concluiu um treino na data em vista, o plano dessa data é o treinado
   const tl = latestTodayLog();
   if (tl) {
@@ -388,11 +499,27 @@ function renderHoje() {
   // ativo daquela data (o Concluir apaga o rascunho; treino em andamento o mantém).
   const viewedDone = !!latestTodayLog() && !isDraftDay;
   const doneToday = (S.todayDate === todayISO()) && viewedDone;
+  // CURSO-04: dia do curso Navy na data em vista (null sem ciclo ativo).
+  const navy = navyDayFor(S.todayDate);
+  // Forte/descanso substitui a academia — a menos que ela já tenha
+  // treinado academia nesse dia (registro existe: mostra o normal).
+  const navySub = !!(navy && navy.mode !== 'light' && !viewedDone);
 
   let h = profileBar() + checkinCard() + noteBanner() + deloadBanner() + (offline
     ? `<div class="card" style="border-color:var(--gold)"><div class="sub">📶 <b>Sem internet</b> — pode treinar normal, tudo sincroniza quando o sinal voltar.</div></div>`
     : '')
-    + `<div class="card"><div class="day-head">
+    + navyCourseCard(navy)
+    + (navySub
+      ? `<div class="card"><div class="day-head">
+          <h3>${esc(dayLabel(d))}</h3><span class="badge">${esc(S.todayDate ? fmtBR(S.todayDate) : '')}</span>
+        </div>
+        <div class="sub">${navy.mode === 'rest'
+          ? '😴 <b>Descanso do curso Navy — sem academia hoje.</b>'
+          : '⚓ <b>Substituído pelo Navy hoje.</b>'} O ${esc(dayLabel(d))} volta amanhã na fila — nenhum plano some da rotação.</div>
+        <label class="lbl">Data do treino</label>
+        <input type="date" id="hoje-logdate" value="${esc(S.todayDate)}">
+      </div>`
+      : `<div class="card"><div class="day-head">
       <h3>${esc(dayLabel(d))}</h3><span class="badge">${esc(S.todayDate ? fmtBR(S.todayDate) : '')}</span>
     </div>
     <div class="sub">${d.exercises.length} exercícios • descanso padrão 3 min</div>
@@ -401,12 +528,12 @@ function renderHoje() {
     <input type="date" id="hoje-logdate" value="${esc(S.todayDate)}">
     <label class="lbl">Treinar outro dia do plano</label>
     <select id="hoje-daypick">${days.map((x,i)=>`<option value="${i}" ${i===S.todayIdx?'selected':''}>${esc(dayLabel(x))}</option>`).join('')}</select>
-  </div>`
+  </div>`)
   + (viewedDone
     ? `<div class="card" style="border:2px solid #34c759"><div class="sub">✅ <b>${doneToday ? 'Treino de hoje já concluído' : 'Treino desse dia já concluído'}</b> — registrado no calendário com os pesos.${doneToday ? ' O plano do dia continua o mesmo.' : ''}</div></div>`
     : '');
 
-  d.exercises.forEach((ex, i) => {
+  if (!navySub) d.exercises.forEach((ex, i) => {
     const st = isDraftDay && draft.entries[i];
     const done = st && st.doneSets && st.doneSets.length && st.doneSets.every(Boolean) && st.doneSets.length >= parseInt(st.sets || ex.sets || 0);
     const w = st ? [st.weight, st.partnerWeight].filter(Boolean).map(esc).join(' + ') : '';
@@ -417,7 +544,9 @@ function renderHoje() {
       ${w?`<div class="w">${w}</div>`:''}${ex.custom_video?'<span title="Você tem um vídeo próprio neste exercício">📹</span>':''}<button class="yt-btn" data-yt="${i}" data-v="${st && st.variant === 'B' && ex.nameB ? 'B' : 'A'}" title="Ver vídeo no YouTube">▶️</button><div class="chev">›</div></div>`;
   });
 
-  // finalização: cardio + abs + esforço (RPE) — fica antes do botão concluir
+  // finalização + concluir: só em dia de academia (CURSO-04: concluir o
+  // Navy não conclui a academia e vice-versa — sem botão, sem engano)
+  if (!navySub) {
   const fc = (draft && draft.cardio) || {}, fa = (draft && draft.abs) || {};
   h += `<div class="card"><h3>Finalização 🏁</h3>
     <label class="lbl">Cardio</label>
@@ -452,21 +581,27 @@ function renderHoje() {
   h += `<button class="btn primary" id="btn-finish">Concluir treino ✓</button>
         <button class="btn spotify" id="btn-spotify">🎵 Tocar playlist de treino</button>
         <button class="btn" id="btn-discard" style="${isDraftDay?'':'display:none'}">Descartar rascunho</button>`;
+  }
   $('#hoje-content').innerHTML = h;
+  const navyGo = $('#hoje-navy-go');
+  if (navyGo) navyGo.addEventListener('click', () => { showScreen('navy'); renderNavy(); });
   $('#hoje-date').textContent = weekdayBR(S.todayDate);
   wireCheckinCard();
 
-  $('#btn-spotify').addEventListener('click', () => {
+  const btnSpotify = $('#btn-spotify');
+  if (btnSpotify) btnSpotify.addEventListener('click', () => {
     window.open((S.meta && S.meta.spotify_playlist) || DEFAULT_SPOTIFY, '_blank');
   });
 
   $('#hoje-logdate').addEventListener('change', e => {
     S.todayDate = e.target.value || todayISO();
     S.todayIdx = computeTodayIdx(); // o plano acompanha a data escolhida
-    ensureDraft();
+    const nd = navyDayFor(S.todayDate);
+    if (!(nd && nd.mode !== 'light')) ensureDraft(); // sem rascunho de academia em dia substituído
     renderHoje();
   });
-  $('#hoje-daypick').addEventListener('change', async e => {
+  const daypick = $('#hoje-daypick');
+  if (daypick) daypick.addEventListener('change', async e => {
     S.todayIdx = +e.target.value; clearDraft();
     // a escolha passa a ser a nova âncora: a rotação por data conta daqui em diante
     try {
@@ -485,7 +620,8 @@ function renderHoje() {
   wireProfileBar();
   wireNoteBanner();
   wireDeloadBanner();
-  $('#btn-finish').addEventListener('click', finishWorkout);
+  const btnFinish = $('#btn-finish');
+  if (btnFinish) btnFinish.addEventListener('click', finishWorkout);
   // finalização: salva no rascunho a cada mudança
   const updFin = () => {
     ensureDraft();
@@ -499,7 +635,8 @@ function renderHoje() {
   const fp = document.getElementById('f-photo');
   if (fp) fp.addEventListener('click', () => pickPhoto(f => openPhotoEditor(f, S.todayDate, dayLabel(S.plan.days[S.todayIdx]))));
   paintTodayThumbs();
-  $('#btn-discard').addEventListener('click', () => { clearDraft(); renderHoje(); toast('Rascunho descartado.'); });
+  const btnDiscard = $('#btn-discard');
+  if (btnDiscard) btnDiscard.addEventListener('click', () => { clearDraft(); renderHoje(); toast('Rascunho descartado.'); });
 }
 
 function ensureDraft() {
