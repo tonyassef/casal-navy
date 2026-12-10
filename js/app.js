@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v119'; // exibida na tela Conta
+const APP_VERSION = 'v120'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -3939,7 +3939,7 @@ function paintCoachMsgs(typing) {
   const box = $('#coach-msgs'); if (!box) return;
   const hist = coachHist();
   if (!hist.length && !typing) {
-    box.innerHTML = `<div class="sub" style="text-align:center;padding:18px 0">Hooyah, shipmate! Ex.: "tô cansada, o que faço hoje?"<br>ou "quanto falta pra meta de 60?" ⚓</div>`;
+    box.innerHTML = `<div class="sub" style="text-align:center;padding:18px 0">Hooyah, Marine! Ex.: "tô cansada, o que faço hoje?"<br>ou "quanto falta pra meta de 60?" ⚓</div>`;
     return;
   }
   box.innerHTML = hist.map((m, i) =>

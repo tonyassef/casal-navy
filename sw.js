@@ -7,7 +7,7 @@
    Agora: ativação NUNCA depende de precache, precache é leve
    (só o shell), e HTML/CSS/JS são network-first — versão nova
    entra na próxima abertura, sem depender da aba Conta. */
-const CACHE = 'casal-navy-v119';
+const CACHE = 'casal-navy-v120';
 // Só o shell leve entra no precache; imagens/áudio entram no
 // cache quando forem usados (runtime), sem travar a instalação.
 const ASSETS = [
@@ -73,12 +73,12 @@ self.addEventListener('push', e => {
     const t = String(v == null ? '' : v).trim();
     return (!t || /undefined/i.test(t)) ? fb : t;
   };
-  const title = clean(d.title, '⚓ Novo recadinho, shipmate');
+  const title = clean(d.title, '⚓ Novo recadinho, Marine');
   // tocar na notificação leva AO RECADO (defeito 4): id viaja no payload
   const noteId = d.noteId ? String(d.noteId) : '';
   const url = d.url || ('./#recados' + (noteId ? '=' + encodeURIComponent(noteId) : ''));
   e.waitUntil(self.registration.showNotification(title, {
-    body: clean(d.body, 'Abre o app pra ver, shipmate 💕'),
+    body: clean(d.body, 'Abre o app pra ver, Sailor 💕'),
     icon: 'icons/icon-192.png',
     badge: 'icons/icon-192.png',
     tag: 'casal-recado',
