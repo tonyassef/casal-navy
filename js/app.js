@@ -558,6 +558,8 @@ function openExercise(i) {
       prefilled = true;
     }
   }
+  // Plano atual = o variant salvo; ausente/inválido cai no A (iOS: variant ?? 'A')
+  if (st.variant !== 'A' && st.variant !== 'B') st.variant = 'A';
   const name = st.variant === 'B' && ex.nameB ? ex.nameB : ex.nameA;
   const partner = ssPartner(st.technique || ex.technique);
   const nSets = Math.max(1, parseInt(st.sets || ex.sets || '3', 10) || 3);
@@ -637,9 +639,9 @@ function openExercise(i) {
       <div class="sub" id="m-videostatus"></div>
     </div>
     ${ex.nameB ? `<div class="ab-toggle">
-      <button class="${st.variant==='A'?'active':''}" data-v="A">Plano A<br><small>${esc(ex.nameA)}</small></button>
-      <button class="${st.variant==='B'?'active':''}" data-v="B">Plano B<br><small>${esc(ex.nameB)}</small></button>
-    </div>` : `<div class="kv"><span>Plano A</span><b>${esc(ex.nameA)}</b></div>`}
+      <button type="button" class="${st.variant==='A'?'active':''}" data-v="A" aria-pressed="${st.variant==='A'}"><span class="ab-tag">Plano A</span><span class="ab-name">${esc(ex.nameA)}</span></button>
+      <button type="button" class="${st.variant==='B'?'active':''}" data-v="B" aria-pressed="${st.variant==='B'}"><span class="ab-tag">Plano B</span><span class="ab-name">${esc(ex.nameB)}</span></button>
+    </div>` : `<div class="plan-a-only"><span>Plano A</span><b>${esc(ex.nameA)}</b></div>`}
     ${loadHtml}
     ${prefilled ? '<div class="sub" style="color:var(--gold)">↩ puxei o peso e as observações do seu último treino deste plano — ajusta se precisar 💪</div>' : ''}
     <div class="rest-korpus">
@@ -674,6 +676,8 @@ function openExercise(i) {
   };
 
   $$('#modal-card .ab-toggle button').forEach(b => b.addEventListener('click', () => {
+    if (st.variant === b.dataset.v) return; // já ativo: no-op, como o sessionSetVariant do iOS
+    readFields(); // descarrega a edição pendente antes de trocar (flushTextPush do iOS): nada se perde
     st.variant = b.dataset.v; S.draft.entries[i] = st; saveDraft(); openExercise(i);
   }));
   $('#m-yt').addEventListener('click', () => window.open(ytUrlFor(ex, st.variant), '_blank'));

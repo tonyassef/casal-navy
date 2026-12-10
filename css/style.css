@@ -102,9 +102,18 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
 .modal-card{background:var(--surface);border-radius:18px 18px 0 0;width:100%;max-width:560px;
   max-height:92vh;overflow-y:auto;padding:18px 16px calc(20px + env(safe-area-inset-bottom));}
 .modal-card h3{margin:0 0 4px;font-size:19px;}
-.ab-toggle{display:flex;background:var(--bg);border-radius:12px;padding:4px;margin:10px 0;}
-.ab-toggle button{flex:1;border:0;background:transparent;color:var(--muted);padding:10px;border-radius:9px;font-size:14px;}
-.ab-toggle button.active{background:var(--accent-d);color:#fff;font-weight:700;}
+/* Seletor Plano A/B: cartões do ExerciseSheet do iOS (gap 8, raio 10,
+   padding 10; ativo --accent-d/branco, inativo --card2) nas cores do Navy */
+.ab-toggle{display:flex;gap:8px;margin:10px 0;}
+.ab-toggle button{flex:1;text-align:left;background:var(--card2);border:1px solid var(--line);
+  color:var(--text);padding:10px;border-radius:10px;cursor:pointer;}
+.ab-toggle .ab-tag{display:block;font-size:13.5px;font-weight:700;color:var(--muted);}
+.ab-toggle .ab-name{display:block;font-size:15.5px;color:var(--text);}
+.ab-toggle button.active{background:var(--accent-d);border-color:var(--accent-d);}
+.ab-toggle button.active .ab-tag,.ab-toggle button.active .ab-name{color:#fff;}
+.plan-a-only{display:flex;align-items:center;margin:10px 0;}
+.plan-a-only span{font-size:14px;color:var(--muted);margin-right:8px;}
+.plan-a-only b{font-size:16px;color:var(--text);}
 .sets-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;}
 .set-chip{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);
   color:var(--muted);font-weight:700;font-size:15px;}
