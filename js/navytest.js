@@ -127,8 +127,10 @@ function renderNavyDash() {
       '</div>';
     const kind = ntTodayKind();
     const presc = NavyCore.prescribeWeek(prt, week);
-    html += '<div class="nt-card" style="margin-top:12px"><h3>Treino de hoje</h3>' + ntTodaySummary(kind, presc) +
-      (kind !== 'rest' && kind !== 'prt' ? '<button class="nt-btn gold" id="nt-start-session">Começar treino</button>' : '') +
+    const doneToday = NT.sessions.some(s2 => s2.planned_on === todayISO() && s2.status === 'done');
+    html += '<div class="nt-card" style="margin-top:12px"><h3>Treino de hoje' + (doneToday ? ' ✓ feito' : '') + '</h3>' + ntTodaySummary(kind, presc) +
+      (doneToday ? '<p class="nt-muted">Treino de hoje concluído e salvo ⚓</p>' : '') +
+      (kind !== 'rest' && kind !== 'prt' ? '<button class="nt-btn gold" id="nt-start-session">' + (doneToday ? 'Treinar de novo' : 'Começar treino') + '</button>' : '') +
       (kind === 'prt' ? '<button class="nt-btn gold" id="nt-start-prt">Fazer o PRT simulado</button>' : '') +
       '</div>';
     html += '<button class="nt-btn" id="nt-start-prt2">PRT Simulado</button>';
@@ -709,177 +711,431 @@ function renderNavyPrt() {
   if (q('nt-prt-cancel')) q('nt-prt-cancel').addEventListener('click', () => { NT.active = null; NT.view = 'dash'; ntSaveLocal(); renderNavy(); });
 }
 
-/* ================= SESSÃO DE TREINO ================= */
+/* ================= SESSÃO DE TREINO (CURSO-03) =================
+   O dia do curso é um TREINO DE VERDADE, igual ao da academia:
+   lista de exercícios, séries marcáveis, editor por exercício
+   (alvo/feito por série, ✓, anotações, vídeo da técnica, cronômetro
+   da série), pílula de descanso flutuante do app (startRestTimer,
+   pele marinho/dourado via .nt-rest) e cronômetro do treino.
+   O que salva continua o mesmo navy_sessions de sempre:
+   prescribed/done/effort/pain/status — sync intacto. Os timers
+   oficiais do PRT (diagnóstico/simulado) não mudam. */
+
+// ADAPTADOR CURSO-01: quando o núcleo expuser buildCyclePlan
+// (dia -> exercícios com séries/alvos/descanso), ele manda; até lá
+// (ou se vier vazio), o plano do dia nasce aqui do prescribeWeek.
+function ntNormalizeCyclePlan(plan) {
+  const list = Array.isArray(plan) ? plan : (plan && (plan.exercises || plan.items));
+  if (!Array.isArray(list) || !list.length) return null;
+  return list.map((ex, i) => {
+    const unit = ex.unit || (ex.sec != null || ex.seconds != null ? 'sec' : 'reps');
+    const target = ex.target != null ? ex.target
+      : (unit === 'sec' ? (ex.sec != null ? ex.sec : ex.seconds) : ex.reps);
+    const rawSets = Array.isArray(ex.sets) ? ex.sets
+      : Array.from({ length: ex.sets || ex.rounds || 1 }, () => ({}));
+    return {
+      id: ex.id || ex.key || ('ex' + i), type: ex.type || ex.id || ('ex' + i),
+      name: ex.name || ex.title || ('Exercício ' + (i + 1)),
+      sub: ex.sub || ex.detail || '', unit,
+      video: ex.video || ex.videoKey || null,
+      timerSec: ex.timerSec || null,
+      restSec: ex.restSec != null ? ex.restSec : (ex.rest != null ? ex.rest : 60),
+      notes: '',
+      sets: rawSets.map(st => ({
+        target: (st && st.target != null) ? st.target : target,
+        done: false, value: '',
+      })),
+    };
+  }).filter(ex => ex.sets.length && ex.sets[0].target != null);
+}
+function ntLocalDayExercises(kind, p) {
+  const mk = (o) => Object.assign({ notes: '' }, o, {
+    sets: Array.from({ length: o.rounds }, () => ({ target: o.target, done: false, value: '' })),
+  });
+  const plank = () => mk({
+    id: 'plank', type: 'plank', name: 'Prancha de antebraço',
+    sub: 'Antebraços no chão, corpo reto — segure o alvo',
+    unit: 'sec', video: 'Prancha de antebraço — forma válida',
+    rounds: p.plank.rounds, target: p.plank.sec, restSec: p.plank.restSec || 30,
+  });
+  if (kind === 'push_strong' || kind === 'light') {
+    const rounds = kind === 'light' ? 3 : (p.pushElevated ? 6 : p.pushStrong.rounds);
+    return [mk({
+      id: 'push', type: 'push',
+      name: p.pushElevated ? 'Flexão com mãos elevadas' : 'Flexão',
+      sub: p.pushElevated ? 'Regressão: mãos elevadas, corpo reto' : 'Só as válidas contam — descanso só em cima',
+      unit: 'reps', video: p.pushElevated ? 'Flexão com mãos elevadas' : 'Flexão PRT — forma válida',
+      rounds, target: p.pushElevated ? 10 : p.pushStrong.reps, restSec: 90,
+    }), plank()];
+  }
+  if (kind === 'push_technique') {
+    return [mk({
+      id: 'push', type: 'push', name: 'Flexão técnica',
+      sub: 'Descida lenta em 3s, forma perfeita',
+      unit: 'reps', video: 'Flexão — descida lenta',
+      rounds: p.technique.rounds, target: p.technique.reps, restSec: 90,
+    }), plank()];
+  }
+  if (kind === 'push_two_min') {
+    return [mk({
+      id: 'twomin', type: 'twomin', name: 'Flexão — bloco de 2 min',
+      sub: 'Some o alvo em séries de 2–4, descansando em cima',
+      unit: 'reps', video: 'Flexão PRT — forma válida', timerSec: 120,
+      rounds: p.twoMin.blocks || 2, target: p.twoMin.targetRepsPerBlock, restSec: 180,
+    }), plank()];
+  }
+  if (kind === 'run_800') {
+    return [mk({
+      id: 'tiro', type: 'tiro', name: 'Tiro de 800 m',
+      sub: 'Ritmo de prova — cronometre cada tiro',
+      unit: 'sec', video: 'Corrida — ritmo e intervalados',
+      rounds: p.run800.count, target: p.run800.targetSec, restSec: p.run800.restSec,
+    })];
+  }
+  // long_run / recovery
+  return [mk({
+    id: 'longrun', type: 'longrun',
+    name: kind === 'recovery' ? 'Recovery leve' : 'Corrida leve longa',
+    sub: 'Dá para conversar? O ritmo está certo.',
+    unit: 'sec', video: 'Corrida — ritmo e intervalados',
+    rounds: 1, target: (kind === 'recovery' ? 18 : p.longRunMin) * 60, restSec: 0,
+  })];
+}
+function ntDayExercises(kind, p, week) {
+  if (typeof NavyCore.buildCyclePlan === 'function') {
+    let plan = null;
+    try { plan = NavyCore.buildCyclePlan(kind, p, week); } catch (e) {}
+    if (!plan) { try { plan = NavyCore.buildCyclePlan({ kind, week, prescription: p, presc: p }); } catch (e) {} }
+    const exs = ntNormalizeCyclePlan(plan);
+    if (exs) return exs;
+  }
+  return ntLocalDayExercises(kind, p);
+}
+function ntKindLabel(kind) {
+  return {
+    push_strong: 'Flexão forte + prancha', push_technique: 'Flexão técnica + prancha',
+    push_two_min: 'Blocos de 2 min + prancha', run_800: 'Tiros de 800 m',
+    long_run: 'Corrida leve longa', recovery: 'Recovery leve', light: 'Dia leve',
+  }[kind] || 'Treino Navy';
+}
 function ntStartTodaySession() {
   const base = ntBaseTest(); if (!base) return;
   const week = ntWeek(), kind = ntTodayKind();
   const p = NavyCore.prescribeWeek(ntAsPrt(base), week);
-  const phases = [];
-  if (kind === 'push_strong' || kind === 'push_technique' || kind === 'push_two_min' || kind === 'light') {
-    if (kind === 'push_two_min') {
-      phases.push({ type: 'twomin', target: p.twoMin.targetRepsPerBlock, label: 'Bloco 1 de 2 min' });
-      phases.push({ type: 'rest', sec: 180, label: 'Descanso entre blocos' });
-      phases.push({ type: 'twomin', target: p.twoMin.targetRepsPerBlock, label: 'Bloco 2 de 2 min' });
-    } else {
-      const reps = kind === 'push_technique' ? p.technique.reps : (p.pushElevated ? 10 : p.pushStrong.reps);
-      const rounds = kind === 'light' ? 3 : (kind === 'push_technique' ? p.technique.rounds : (p.pushElevated ? 6 : p.pushStrong.rounds));
-      for (let i = 0; i < rounds; i++) {
-        phases.push({ type: 'push', target: reps, label: 'Flexão — round ' + (i + 1) + ' de ' + rounds + (p.pushElevated ? ' (mãos elevadas)' : '') });
-        if (i < rounds - 1) phases.push({ type: 'rest', sec: 90, label: 'Descanso' });
-      }
-    }
-    phases.push({ type: 'rest', sec: 60, label: 'Transição pra prancha' });
-    for (let i = 0; i < p.plank.rounds; i++) {
-      phases.push({ type: 'plank', target: p.plank.sec, label: 'Prancha — round ' + (i + 1) + ' de ' + p.plank.rounds });
-      if (i < p.plank.rounds - 1) phases.push({ type: 'rest', sec: 30, label: 'Descanso' });
-    }
-  } else if (kind === 'run_800') {
-    for (let i = 0; i < p.run800.count; i++) {
-      phases.push({ type: 'tiro', target: p.run800.targetSec, label: 'Tiro ' + (i + 1) + ' de ' + p.run800.count + ' — 800 m' });
-      if (i < p.run800.count - 1) phases.push({ type: 'rest', sec: p.run800.restSec, label: 'Descanso' });
-    }
-  } else { // long_run / recovery
-    phases.push({ type: 'longrun', target: (kind === 'recovery' ? 18 : p.longRunMin) * 60, label: kind === 'recovery' ? 'Recovery leve' : 'Corrida leve longa' });
-  }
-  phases.push({ type: 'feedback', label: 'Fechamento' });
-  NT.active = { mode: 'session', kind, week, phases, idx: 0, phaseStartTs: Date.now(), phaseAdjustSec: 0, done: [], running: false, baseTestId: base.id, presc: p };
+  ntBeep(660, 80); // destrava o áudio no gesto
+  NT.active = {
+    mode: 'session', kind, week, startedAt: Date.now(),
+    exercises: ntDayExercises(kind, p, week),
+    timer: null, baseTestId: base.id, presc: p,
+  };
   NT.view = 'session'; ntSaveLocal(); renderNavy();
 }
-function ntPhase() { return NT.active.phases[NT.active.idx]; }
-function ntAdvancePhase(record) {
-  const a = NT.active;
-  if (record !== undefined) a.done.push(record);
-  a.idx++; a.phaseStartTs = Date.now(); a.phaseAdjustSec = 0; a.running = false;
-  if (a.idx >= a.phases.length) { ntFinishSession(); return; }
-  ntSaveLocal(); renderNavy();
+// Sessão antiga (fases em pílula) persistida: vira lista de exercícios
+// preservando o que já foi feito — ninguém perde o treino no meio.
+function ntMigrateLegacySession(a) {
+  if (a.exercises) return a;
+  a.exercises = ntDayExercises(a.kind, a.presc, a.week);
+  a.startedAt = a.startedAt || Date.now();
+  const doneRecs = (a.done || []).filter(d => d.type !== 'rest');
+  const byType = {};
+  doneRecs.forEach(d => { (byType[d.type] = byType[d.type] || []).push(d); });
+  a.exercises.forEach(ex => {
+    const recs = byType[ex.type] || [];
+    ex.sets.forEach((st, k) => {
+      if (recs[k]) { st.done = true; st.value = recs[k].done; }
+    });
+  });
+  delete a.phases; delete a.idx; delete a.phaseStartTs;
+  delete a.phaseAdjustSec; delete a.running; delete a.twoCount;
+  return a;
+}
+function ntSetLabel(ex, st) {
+  return ex.unit === 'sec' ? NavyCore.fmtTime(st.target) : st.target + ' reps';
+}
+function ntExSummary(ex) {
+  const n = ex.sets.length;
+  const alvo = ex.unit === 'sec' ? NavyCore.fmtTime(ex.sets[0].target) : ex.sets[0].target + ' reps';
+  return n + (n === 1 ? ' série' : ' séries') + ' × ' + alvo +
+    (ex.restSec ? ' · descanso ' + ex.restSec + 's' : '');
+}
+function ntSessionProgress(a) {
+  let total = 0, done = 0;
+  a.exercises.forEach(ex => ex.sets.forEach(st => { total++; if (st.done) done++; }));
+  return { total, done };
+}
+// Pílula de descanso do app normal, na pele marinho/dourado da Navy.
+let ntRestWatch = null;
+function ntStartRest(sec, label) {
+  if (!sec || typeof startRestTimer !== 'function') return;
+  startRestTimer(sec, label);
+  const bar = document.getElementById('restbar');
+  if (bar) bar.classList.add('nt-rest');
+  if (ntRestWatch) clearInterval(ntRestWatch);
+  ntRestWatch = setInterval(() => {
+    if (typeof restTimer === 'undefined' || !restTimer) {
+      const b = document.getElementById('restbar');
+      if (b) b.classList.remove('nt-rest');
+      clearInterval(ntRestWatch); ntRestWatch = null;
+    }
+  }, 500);
+}
+function ntStopRest() {
+  if (typeof stopRestTimer === 'function') stopRestTimer();
+  const bar = document.getElementById('restbar');
+  if (bar) bar.classList.remove('nt-rest');
+  if (ntRestWatch) { clearInterval(ntRestWatch); ntRestWatch = null; }
+}
+function ntToggleSet(exIdx, setIdx, fromEditor) {
+  const a = NT.active, ex = a.exercises[exIdx], st = ex.sets[setIdx];
+  st.done = !st.done;
+  if (st.done && (st.value === '' || st.value == null)) st.value = st.target;
+  ntSaveLocal();
+  // série feita -> pílula de descanso, igual ao treino da academia
+  // (menos na última série do treino: acabou, não descansa)
+  const prog = ntSessionProgress(a);
+  if (st.done && ex.restSec && prog.done < prog.total) {
+    ntStartRest(ex.restSec, ex.name);
+  }
+  if (!fromEditor) renderNavy();
+  return st.done;
 }
 function renderNavySession() {
   const el = $('#navy-content');
   const a = NT.active;
   if (!a || a.mode !== 'session') { NT.view = 'dash'; renderNavy(); return; }
-  const ph = ntPhase();
-  let html = '<div class="nt-body"><p class="nt-muted">Semana ' + a.week + ' · ' + ph.label + '</p>';
-  if (ph.type === 'push') {
-    html += '<div class="nt-card"><div class="nt-count">' + ph.target + ' <small style="font-size:16px;color:#9db8d6">flexões agora</small></div>' +
-      '<button class="nt-btn gold" id="nt-s-done">Fiz as ' + ph.target + '</button>' +
-      '<button class="nt-btn ghost" id="nt-s-less">Fiz menos</button><div id="nt-less-row"></div></div>';
-  } else if (ph.type === 'twomin') {
-    const total2 = 120 + (a.phaseAdjustSec || 0);
-    const left2 = NavyCore.remainingSec(a.phaseStartTs, Date.now(), total2);
-    const st2 = ntStepBtns();
-    html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
-      ntPill({
-        label: 'Bloco de 2 min', sub: 'Some ~' + ph.target + ' reps em séries de 2–4, descansando em cima',
-        time: ntFmtClock(left2), progress: left2 / total2, left: st2.left, right: st2.right,
-        wide: ntWideBtn('nt-s-done', 'Encerrar o bloco'),
-      }) +
-      '<div class="nt-count"><span id="nt-two-count">' + (a.twoCount || 0) + '</span> <small style="font-size:16px;color:#9db8d6">reps</small></div>' +
-      '<button class="nt-btn" id="nt-two-add">+1 rep</button></div>';
-  } else if (ph.type === 'plank') {
-    const ePlank = NavyCore.elapsedSec(a.phaseStartTs, Date.now());
-    const stP = ntStepBtns();
-    html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
-      ntPill({
-        label: 'Prancha', sub: 'Segure até zerar · meta ' + NavyCore.fmtTime(ph.target),
-        time: ntFmtClock(Math.max(0, ph.target - ePlank)), progress: 1 - ePlank / ph.target,
-        left: stP.left, right: stP.right,
-        wide: ntWideBtn('nt-s-done', 'Soltei antes', { cls: 'ghost' }),
-      }) + '</div>';
-  } else if (ph.type === 'rest') {
-    const totalR = ph.sec + (a.phaseAdjustSec || 0);
-    const leftR = NavyCore.remainingSec(a.phaseStartTs, Date.now(), totalR);
-    const stR = ntStepBtns();
-    html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
-      ntPill({
-        label: 'Descanso', sub: 'Próximo round em ' + leftR + ' s',
-        time: ntFmtClock(leftR), progress: leftR / totalR, left: stR.left, right: stR.right,
-        wide: ntWideBtn('nt-s-done', 'Pular descanso'),
-      }) + '</div>';
-  } else if (ph.type === 'tiro') {
-    const eTiro = a.running ? NavyCore.elapsedSec(a.phaseStartTs, Date.now()) : 0;
-    html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
-      ntPill({
-        label: 'Tiro de 800 m', sub: 'Alvo ' + NavyCore.fmtTime(ph.target),
-        time: ntFmtClock(eTiro), progress: eTiro / ph.target,
-        left: ntSideTag('800 m'), right: ntSideTag('Alvo<br>' + NavyCore.fmtTime(ph.target)),
-        wide: ntWideBtn('nt-tiro-toggle', a.running ? 'Cheguei' : 'Começar o tiro'),
-      }) + '</div>';
-  } else if (ph.type === 'longrun') {
-    const eLong = NavyCore.elapsedSec(a.phaseStartTs, Date.now());
-    const stL = ntStepBtns();
-    html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
-      ntPill({
-        label: ph.label, sub: 'Dá para conversar? O ritmo está certo. · meta ' + NavyCore.fmtTime(ph.target),
-        time: ntFmtClock(Math.max(0, ph.target - eLong)), progress: 1 - eLong / ph.target,
-        left: stL.left, right: stL.right,
-        wide: ntWideBtn('nt-s-done', 'Parar aqui', { cls: 'ghost' }),
-      }) + '</div>';
-  } else if (ph.type === 'feedback') {
-    html += '<div class="nt-card"><h3>Como foi?</h3>' +
-      '<p class="nt-muted">Esforço (1–10)</p><div class="nt-chips" id="nt-effort">' +
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<button class="nt-chip" data-v="' + n + '">' + n + '</button>').join('') + '</div>' +
-      '<p class="nt-muted">Dor (0–10)</p><div class="nt-chips" id="nt-pain">' +
-      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<button class="nt-chip" data-v="' + n + '">' + n + '</button>').join('') + '</div>' +
-      '<button class="nt-btn gold" id="nt-s-save" disabled>Salvar sessão</button></div>';
-  }
-  html += '<button class="nt-btn ghost" id="nt-s-cancel">Cancelar a sessão</button></div>';
+  ntMigrateLegacySession(a);
+  if (a.feedback) { renderNavyFeedback(el, a); return; }
+  const prog = ntSessionProgress(a);
+  const elapsed = NavyCore.elapsedSec(a.startedAt, Date.now());
+  let html = '<div class="nt-body">' +
+    '<div class="nt-card nt-workout-head"><div><h3 style="margin:0">' + esc(ntKindLabel(a.kind)) + '</h3>' +
+    '<p class="nt-muted" style="margin:2px 0 0">Semana ' + a.week + ' de 5 · ' + prog.done + ' de ' + prog.total + ' séries</p></div>' +
+    '<div class="nt-workout-clock">⏱ <span id="nt-workout-clock">' + ntFmtClock(elapsed) + '</span></div></div>' +
+    '<div class="nt-bar"><div style="width:' + (prog.total ? Math.round(prog.done / prog.total * 100) : 0) + '%"></div></div>';
+  html += a.exercises.map((ex, i) => {
+    const doneN = ex.sets.filter(st => st.done).length;
+    const allDone = doneN === ex.sets.length;
+    return '<div class="nt-ex' + (allDone ? ' done' : '') + '" data-ex="' + i + '" role="button" tabindex="0">' +
+      '<div class="nt-ex-num">' + (allDone ? '✓' : (i + 1)) + '</div>' +
+      '<div class="nt-ex-info"><b>' + esc(ex.name) + '</b>' +
+      '<small>' + esc(ntExSummary(ex)) + (ex.sub ? ' · ' + esc(ex.sub) : '') + '</small>' +
+      '<div class="nt-setchips">' + ex.sets.map((st, k) =>
+        '<button type="button" class="nt-setchip' + (st.done ? ' done' : '') + '" data-ex="' + i + '" data-set="' + k + '"' +
+        ' title="Série ' + (k + 1) + ': alvo ' + esc(ntSetLabel(ex, st)) + '">' +
+        (st.done ? '✓' : (k + 1)) + '</button>').join('') + '</div></div>' +
+      '<div class="nt-ex-side"><span class="nt-ex-count">' + doneN + '/' + ex.sets.length + '</span>' +
+      '<span class="nt-ex-chev">›</span></div></div>';
+  }).join('');
+  html += '<button class="nt-btn gold" id="nt-s-finish">Concluir treino ✓</button>' +
+    '<button class="nt-btn ghost" id="nt-s-cancel">Cancelar a sessão</button></div>';
   el.innerHTML = html;
   const q = (id) => document.getElementById(id);
-  $$('.nt-pill-step').forEach(b => b.addEventListener('click', () => {
-    const delta = +b.dataset.delta;
-    if (ph.type === 'rest' || ph.type === 'twomin') {
-      const base = ph.type === 'rest' ? ph.sec : 120;
-      a.phaseAdjustSec = Math.max(10 - base, (a.phaseAdjustSec || 0) + delta);
-    } else if (ph.type === 'plank' || ph.type === 'longrun') {
-      ph.target = Math.max(10, ph.target + delta);
-    }
-    ntSaveLocal(); renderNavy();
+  $$('.nt-ex').forEach(card => {
+    const open = () => ntOpenExercise(+card.dataset.ex);
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  });
+  $$('.nt-setchip').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    ntToggleSet(+b.dataset.ex, +b.dataset.set, false);
   }));
-  if (q('nt-s-done')) q('nt-s-done').addEventListener('click', () => {
-    if (ph.type === 'push') ntAdvancePhase({ type: 'push', target: ph.target, done: ph.target });
-    else if (ph.type === 'twomin') ntAdvancePhase({ type: 'twomin', target: ph.target, done: a.twoCount || 0 });
-    else if (ph.type === 'plank') ntAdvancePhase({ type: 'plank', target: ph.target, done: NavyCore.elapsedSec(a.phaseStartTs, Date.now()) });
-    else if (ph.type === 'longrun') ntAdvancePhase({ type: 'longrun', done: NavyCore.elapsedSec(a.phaseStartTs, Date.now()) });
-    else ntAdvancePhase();
+  if (q('nt-s-finish')) q('nt-s-finish').addEventListener('click', () => {
+    a.feedback = true; ntSaveLocal(); renderNavy();
   });
-  if (q('nt-s-less')) q('nt-s-less').addEventListener('click', () => {
-    q('nt-less-row').innerHTML = '<div class="nt-chips">' +
-      Array.from({ length: ph.target }, (_, i) => '<button class="nt-chip" data-v="' + i + '">' + i + '</button>').join('') + '</div>';
-    $$('#nt-less-row .nt-chip').forEach(b => b.addEventListener('click', () =>
-      ntAdvancePhase({ type: 'push', target: ph.target, done: +b.dataset.v, failed: true })));
+  if (q('nt-s-cancel')) q('nt-s-cancel').addEventListener('click', () => {
+    ntStopRest(); NT.active = null; NT.view = 'dash'; ntSaveLocal(); renderNavy();
   });
-  if (q('nt-two-add')) q('nt-two-add').addEventListener('click', () => {
-    a.twoCount = (a.twoCount || 0) + 1; ntSaveLocal();
-    const c = q('nt-two-count'); if (c) c.textContent = a.twoCount;
+}
+function renderNavyFeedback(el, a) {
+  const prog = ntSessionProgress(a);
+  el.innerHTML = '<div class="nt-body"><div class="nt-card"><h3>Como foi?</h3>' +
+    '<p class="nt-muted">' + prog.done + ' de ' + prog.total + ' séries · ' +
+    ntFmtClock(NavyCore.elapsedSec(a.startedAt, Date.now())) + ' de treino</p>' +
+    '<p class="nt-muted">Esforço (1–10)</p><div class="nt-chips" id="nt-effort">' +
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<button class="nt-chip" data-v="' + n + '">' + n + '</button>').join('') + '</div>' +
+    '<p class="nt-muted">Dor (0–10)</p><div class="nt-chips" id="nt-pain">' +
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<button class="nt-chip" data-v="' + n + '">' + n + '</button>').join('') + '</div>' +
+    '<button class="nt-btn gold" id="nt-s-save" disabled>Salvar sessão</button>' +
+    '<button class="nt-btn ghost" id="nt-s-back">← Voltar pro treino</button></div></div>';
+  const q = (id) => document.getElementById(id);
+  let effort = null, pain = null;
+  const wire = (id, set) => $$(id + ' .nt-chip').forEach(b => b.addEventListener('click', () => {
+    $$(id + ' .nt-chip').forEach(x => x.classList.remove('done')); b.classList.add('done');
+    set(+b.dataset.v); q('nt-s-save').disabled = (effort === null || pain === null);
+  }));
+  wire('#nt-effort', v => { effort = v; });
+  wire('#nt-pain', v => { pain = v; });
+  q('nt-s-save').addEventListener('click', () => { a.effort = effort; a.pain = pain; ntFinishSession(); });
+  q('nt-s-back').addEventListener('click', () => { a.feedback = false; ntSaveLocal(); renderNavy(); });
+}
+
+/* Editor do exercício Navy — mesmo padrão do editor da academia
+   (openExercise do app.js): modal, linhas de série com alvo/feito/✓,
+   marcar todas, vídeo, pílula de descanso configurável, anotações,
+   Salvar/Voltar persistindo igual (fundo do modal = Voltar). */
+function ntOpenExercise(exIdx) {
+  const a = NT.active, ex = a.exercises[exIdx];
+  if (!ex) return;
+  const videoUrl = ex.video && typeof NAVY_VIDEOS !== 'undefined' ? NAVY_VIDEOS[ex.video] : null;
+  const unitLabel = ex.unit === 'sec' ? 'Feito (seg)' : 'Feito (reps)';
+  const rowsHtml = ex.sets.map((st, k) =>
+    '<div class="nt-setrow" data-k="' + k + '">' +
+    '<span class="nt-setnum">' + (k + 1) + '</span>' +
+    '<span class="nt-settarget">' + esc(ntSetLabel(ex, st)) + '</span>' +
+    '<input class="nt-setval" inputmode="numeric" value="' + esc(st.value === '' || st.value == null ? '' : st.value) +
+    '" placeholder="' + st.target + '" aria-label="Feito série ' + (k + 1) + '">' +
+    '<button type="button" class="nt-setdone' + (st.done ? ' on' : '') + '" data-k="' + k + '" title="Marcar série concluída">✓</button>' +
+    '</div>').join('');
+  openModal(
+    '<div class="nt-editor"><h3>' + esc(ex.name) + '</h3>' +
+    '<div class="nt-muted">' + esc(ntExSummary(ex)) + (ex.sub ? ' · ' + esc(ex.sub) : '') + '</div>' +
+    (videoUrl ? '<button class="nt-btn" id="nt-ed-video">▶️ Ver vídeo da técnica</button>' : '') +
+    '<div class="nt-timerbox" id="nt-ed-timerbox"></div>' +
+    '<div class="nt-settools"><button type="button" class="nt-btn small" id="nt-ed-markall">✓✓ Marcar todas as séries</button></div>' +
+    '<div class="nt-settable"><div class="nt-setrow nt-sethead"><span>#</span><span>Alvo</span><span>' + unitLabel + '</span><span></span></div>' +
+    rowsHtml + '</div>' +
+    '<div class="nt-restkorpus"><div class="nt-pill-caps">⏱ Descanso (segundos)</div>' +
+    '<div class="nt-pill-row">' +
+    '<button type="button" class="nt-pill-side nt-pill-step" id="nt-ed-rest-minus" title="Tirar 10 segundos">−10</button>' +
+    '<span class="nt-pill-num" id="nt-ed-rest-num">' + (ex.restSec || 60) + '</span>' +
+    '<button type="button" class="nt-pill-side nt-pill-step" id="nt-ed-rest-plus" title="Adicionar 10 segundos">+10</button>' +
+    '</div></div>' +
+    '<button class="nt-btn" id="nt-ed-rest">⏱ Descanso</button>' +
+    '<label class="nt-muted" for="nt-ed-notes">Anotações</label>' +
+    '<textarea id="nt-ed-notes" class="nt-input" rows="2">' + esc(ex.notes || '') + '</textarea>' +
+    '<button class="nt-btn gold" id="nt-ed-save">Salvar</button>' +
+    '<button class="nt-btn ghost" id="nt-ed-close">Voltar</button></div>');
+  const q = (id) => document.getElementById(id);
+  const readFields = () => {
+    $$('.nt-setrow[data-k]').forEach(row => {
+      const st = ex.sets[+row.dataset.k];
+      if (!st) return;
+      const v = String(row.querySelector('.nt-setval').value).trim();
+      st.value = v === '' ? '' : Math.max(0, parseInt(v, 10) || 0);
+    });
+    ex.notes = q('nt-ed-notes').value;
+    ntSaveLocal();
+  };
+  const paintTimer = () => {
+    const box = q('nt-ed-timerbox'); if (!box) return;
+    const t = a.timer && a.timer.exIdx === exIdx ? a.timer : null;
+    if (!t) {
+      box.innerHTML = '<button type="button" class="nt-btn ghost" id="nt-ed-timer-start">⏱ Cronometrar série</button>';
+      q('nt-ed-timer-start').addEventListener('click', () => {
+        const setIdx = ex.sets.findIndex(st => !st.done);
+        a.timer = {
+          exIdx, setIdx: setIdx === -1 ? ex.sets.length - 1 : setIdx,
+          startTs: Date.now(), reps: 0,
+          totalSec: ex.timerSec || (ex.unit === 'sec' ? ex.sets[setIdx === -1 ? 0 : setIdx].target : null),
+        };
+        ntSaveLocal(); paintTimer();
+      });
+      return;
+    }
+    const elapsed = NavyCore.elapsedSec(t.startTs, Date.now());
+    const shown = t.totalSec ? Math.max(0, t.totalSec - elapsed) : elapsed;
+    box.innerHTML = ntPill({
+      label: ex.name + ' · série ' + (t.setIdx + 1),
+      sub: ex.timerSec ? 'Some reps até zerar' : (ex.unit === 'sec' ? 'Segure até zerar' : 'Cronômetro da série'),
+      time: ntFmtClock(shown),
+      progress: t.totalSec ? shown / t.totalSec : null,
+      left: ex.timerSec
+        ? ntSideBtn('nt-ed-rep', '+1 rep')
+        : ntSideTag('Alvo<br>' + esc(ntSetLabel(ex, ex.sets[t.setIdx]))),
+      right: ex.timerSec ? ntSideTag('<span id="nt-ed-reps">' + (t.reps || 0) + '</span> reps') : ntSideTag(''),
+      wide: ntWideBtn('nt-ed-timer-stop', ex.timerSec ? 'Encerrar o bloco' : 'Terminei a série'),
+    }).replace('id="nt-timer-num"', 'id="nt-ed-timer-num"');
+    const repBtn = q('nt-ed-rep');
+    if (repBtn) repBtn.addEventListener('click', () => {
+      t.reps = (t.reps || 0) + 1; ntSaveLocal();
+      const c = q('nt-ed-reps'); if (c) c.textContent = t.reps;
+    });
+    q('nt-ed-timer-stop').addEventListener('click', () => ntStopSetTimer(true));
+  };
+  paintTimer();
+  if (q('nt-ed-video')) q('nt-ed-video').addEventListener('click', () => window.open(videoUrl, '_blank'));
+  q('nt-ed-markall').addEventListener('click', () => {
+    readFields();
+    ex.sets.forEach(st => { st.done = true; if (st.value === '' || st.value == null) st.value = st.target; });
+    ntSaveLocal(); ntOpenExercise(exIdx); // repinta o editor com tudo marcado
   });
-  if (q('nt-tiro-toggle')) q('nt-tiro-toggle').addEventListener('click', () => {
-    if (!a.running) { a.running = true; a.phaseStartTs = Date.now(); ntSaveLocal(); renderNavy(); }
-    else ntAdvancePhase({ type: 'tiro', target: ph.target, done: NavyCore.elapsedSec(a.phaseStartTs, Date.now()) });
+  $$('.nt-setdone').forEach(b => b.addEventListener('click', () => {
+    readFields();
+    const done = ntToggleSet(exIdx, +b.dataset.k, true);
+    b.classList.toggle('on', done);
+    const input = b.closest('.nt-setrow').querySelector('.nt-setval');
+    if (input && ex.sets[+b.dataset.k].value !== '') input.value = ex.sets[+b.dataset.k].value;
+  }));
+  $$('.nt-editor input, .nt-editor textarea').forEach(el =>
+    el.addEventListener('input', readFields));
+  const stepRest = d => {
+    ex.restSec = Math.max(10, (ex.restSec || 60) + d);
+    q('nt-ed-rest-num').textContent = ex.restSec;
+    ntSaveLocal();
+  };
+  q('nt-ed-rest-minus').addEventListener('click', () => stepRest(-10));
+  q('nt-ed-rest-plus').addEventListener('click', () => stepRest(10));
+  q('nt-ed-rest').addEventListener('click', () => {
+    readFields(); closeModal(); renderNavy();
+    ntStartRest(ex.restSec || 60, ex.name);
+    toast('Descansando… te aviso quando acabar ⏱');
   });
-  if (ph.type === 'feedback') {
-    let effort = null, pain = null;
-    const wire = (id, set) => $$(id + ' .nt-chip').forEach(b => b.addEventListener('click', () => {
-      $$(id + ' .nt-chip').forEach(x => x.classList.remove('done')); b.classList.add('done');
-      set(+b.dataset.v); q('nt-s-save').disabled = (effort === null || pain === null);
-    }));
-    wire('#nt-effort', v => { effort = v; });
-    wire('#nt-pain', v => { pain = v; });
-    q('nt-s-save').addEventListener('click', () => { a.effort = effort; a.pain = pain; ntAdvancePhase(); });
-  }
-  if (q('nt-s-cancel')) q('nt-s-cancel').addEventListener('click', () => { NT.active = null; NT.view = 'dash'; ntSaveLocal(); renderNavy(); });
+  const closeExercise = (saved) => {
+    readFields(); closeModal(); renderNavy();
+    if (saved) toast('Exercício salvo ✓');
+  };
+  q('nt-ed-save').addEventListener('click', () => closeExercise(true));
+  q('nt-ed-close').addEventListener('click', () => closeExercise(false));
+  modalBackdropClose = () => closeExercise(false);
+}
+// Para o cronômetro da série e grava o feito na linha (reps do bloco
+// ou segundos segurados/cronometrados), marcando a série.
+function ntStopSetTimer(manual) {
+  const a = NT.active, t = a && a.timer;
+  if (!t) return;
+  const ex = a.exercises[t.exIdx], st = ex.sets[t.setIdx];
+  const elapsed = NavyCore.elapsedSec(t.startTs, Date.now());
+  st.value = ex.timerSec ? (t.reps || 0) : elapsed;
+  st.done = true;
+  a.timer = null;
+  ntSaveLocal();
+  ntBeep(1320, 250);
+  const prog = ntSessionProgress(a);
+  if (ex.restSec && prog.done < prog.total) ntStartRest(ex.restSec, ex.name);
+  if (document.getElementById('nt-ed-timerbox')) ntOpenExercise(t.exIdx);
+  else renderNavy();
 }
 function ntFinishSession() {
   const a = NT.active;
-  const failedRounds = a.done.filter(d => d.failed).length;
+  ntMigrateLegacySession(a);
+  const done = [];
+  let failedRounds = 0;
+  a.exercises.forEach(ex => {
+    let noted = false;
+    ex.sets.forEach((st, k) => {
+      if (!st.done) return;
+      const value = st.value === '' || st.value == null ? st.target : st.value;
+      const failed = (ex.type === 'push' || ex.type === 'twomin' || ex.type === 'plank') && value < st.target;
+      if (failed) failedRounds++;
+      const rec = { type: ex.type, exercise: ex.name, set: k + 1, target: st.target, done: value };
+      if (failed) rec.failed = true;
+      if (ex.notes && !noted) { rec.notes = ex.notes; noted = true; }
+      done.push(rec);
+    });
+    if (ex.notes && !noted) done.push({ type: ex.type, exercise: ex.name, done: 0, skipped: true, notes: ex.notes });
+  });
+  const durationSec = NavyCore.elapsedSec(a.startedAt, Date.now());
+  done.push({ type: 'workout', durationSec });
   const adj = NavyCore.adjustSession({ failedRounds, effort: a.effort || 7, pain: a.pain || 0 }, 0);
   const kindMap = { push_strong: 'push_strong', push_technique: 'push_technique', push_two_min: 'push_two_min', run_800: 'run_800', long_run: 'run_long', recovery: 'run_recovery', light: 'push_strong' };
   const row = {
     id: ntUid(), cycle_id: NT.cycle.id, base_test_id: a.baseTestId, week: a.week,
     planned_on: todayISO(), kind: kindMap[a.kind] || 'push_strong',
-    prescribed: a.presc, done: a.done, effort: a.effort || null,
+    prescribed: a.presc, done, effort: a.effort || null,
     pain: a.pain != null ? { score: a.pain } : null, status: 'done',
   };
   NT.sessions.unshift(row); NT.active = null; NT.view = 'dash';
+  ntStopRest();
   ntSaveLocal(); ntSyncUp('navy_sessions', row); renderNavy();
   toast(adj.kind === 'suspend' ? 'Sessão salva. Dor alta: pare o movimento e avalie. ⚠️' :
     adj.kind === 'reduce_reps' ? 'Sessão salva ✓ Próxima: 1 rep a menos por round.' :
@@ -906,7 +1162,8 @@ function renderNavy() {
 }
 function ntTick() {
   const a = NT.active; if (!a) return;
-  const num = document.getElementById('nt-timer-num'); if (!num) return;
+  const num = document.getElementById('nt-timer-num');
+  if (!num && a.mode !== 'session') return;
   const now = Date.now();
   if (a.mode === 'prt') {
     if (a.step === 'pushups') {
@@ -939,22 +1196,14 @@ function ntTick() {
       num.textContent = ntFmtClock(e); ntSetPillProgress(e / 930);
     }
   } else if (a.mode === 'session') {
-    const ph = ntPhase(); if (!ph) return;
-    if (ph.type === 'rest') {
-      const total = ph.sec + (a.phaseAdjustSec || 0);
-      const r = NavyCore.remainingSec(a.phaseStartTs, now, total);
-      num.textContent = ntFmtClock(r); ntSetPillProgress(r / total);
-      if (r <= 0) { ntBeep(1320, 250); ntAdvancePhase({ type: 'rest', sec: ph.sec }); }
-    } else if (ph.type === 'plank' || ph.type === 'longrun' || ph.type === 'twomin') {
-      const total = ph.type === 'twomin' ? 120 + (a.phaseAdjustSec || 0) : ph.target;
-      const e = NavyCore.elapsedSec(a.phaseStartTs, now);
-      num.textContent = ntFmtClock(Math.max(0, total - e));
-      ntSetPillProgress(1 - e / total);
-      if (ph.type === 'plank' && e >= ph.target) { ntBeep(1320, 250); ntSpeak('Tempo'); ntAdvancePhase({ type: 'plank', target: ph.target, done: ph.target }); }
-      if (ph.type === 'twomin' && e >= total) { ntBeep(1320, 250); const b = document.getElementById('nt-s-done'); if (b) b.click(); }
-    } else if (ph.type === 'tiro' && a.running) {
-      const e = NavyCore.elapsedSec(a.phaseStartTs, now);
-      num.textContent = ntFmtClock(e); ntSetPillProgress(e / ph.target);
+    const clock = document.getElementById('nt-workout-clock');
+    if (clock && a.startedAt) clock.textContent = ntFmtClock(NavyCore.elapsedSec(a.startedAt, now));
+    const t = a.timer;
+    if (t) {
+      const elapsed = NavyCore.elapsedSec(t.startTs, now);
+      const edNum = document.getElementById('nt-ed-timer-num');
+      if (edNum) edNum.textContent = ntFmtClock(t.totalSec ? Math.max(0, t.totalSec - elapsed) : elapsed);
+      if (t.totalSec && elapsed >= t.totalSec) ntStopSetTimer(false);
     }
   }
 }

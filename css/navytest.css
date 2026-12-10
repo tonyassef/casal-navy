@@ -138,3 +138,62 @@
   font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 8px; }
 .nt-cycle-day:focus-visible, .nt-cycle-week summary:focus-visible {
   outline: 3px solid #ffdf6e; outline-offset: 2px; }
+/* CURSO-03: treino do curso como treino de verdade — lista de
+   exercícios no padrão .ex da academia, séries marcáveis, editor
+   no padrão do openExercise, tudo marinho/dourado */
+.nt-workout-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nt-workout-clock { flex: none; font-size: 20px; font-weight: 800; color: #f2b632;
+  font-variant-numeric: tabular-nums; }
+.nt-ex { display: flex; align-items: center; gap: 10px; background: #10294f;
+  border: 1px solid #1f5c9e; border-radius: 14px; padding: 12px 14px;
+  margin-bottom: 10px; cursor: pointer; color: #eef3f9; }
+.nt-ex:active { transform: scale(.99); }
+.nt-ex-num { width: 30px; height: 30px; flex: none; border-radius: 50%;
+  background: #0d2450; border: 1px solid #c9a227; color: #f2b632;
+  display: flex; align-items: center; justify-content: center; font-weight: 800; }
+.nt-ex.done .nt-ex-num { background: #1f9d63; border-color: #1f9d63; color: #fff; }
+.nt-ex-info { flex: 1; min-width: 0; }
+.nt-ex-info b { display: block; font-size: 16px; color: #fff; }
+.nt-ex-info small { color: #9db8d6; font-size: 12.5px; }
+.nt-ex-side { flex: none; display: flex; align-items: center; gap: 6px; }
+.nt-ex-count { color: #f2b632; font-weight: 800; font-size: 14px; }
+.nt-ex-chev { color: #9db8d6; font-size: 20px; }
+.nt-setchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.nt-setchip { width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+  border: 1px solid #1f5c9e; background: #0a1f44; color: #cfe2f7;
+  font-family: inherit; font-size: 13px; font-weight: 700; }
+.nt-setchip.done { background: #1f9d63; border-color: #1f9d63; color: #fff; }
+.nt-btn.small { width: auto; padding: 8px 14px; font-size: 14px; border-radius: 10px; }
+.nt-editor { color: #eef3f9; }
+.nt-editor h3 { margin: 0 0 4px; color: #fff; font-size: 19px; }
+.nt-settools { margin: 10px 0 6px; }
+.nt-settable { margin-bottom: 10px; }
+.nt-setrow { display: grid; grid-template-columns: 30px 1fr 1fr 44px; gap: 6px;
+  align-items: center; padding: 5px 0; border-bottom: 1px solid #1f5c9e; }
+.nt-sethead { color: #9db8d6; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.nt-setnum { text-align: center; font-weight: 800; color: #f2b632; }
+.nt-settarget { color: #cfe2f7; font-weight: 700; }
+.nt-setval { background: #0d2450; border: 1px solid #1f5c9e; color: #fff;
+  border-radius: 10px; padding: 10px; font-size: 16px; width: 100%; box-sizing: border-box; }
+.nt-setdone { width: 44px; height: 44px; border-radius: 50%; cursor: pointer;
+  border: 1px solid #1f5c9e; background: #0a1f44; color: #cfe2f7;
+  font-family: inherit; font-size: 17px; font-weight: 800; }
+.nt-setdone.on { background: #1f9d63; border-color: #1f9d63; color: #fff; }
+.nt-restkorpus { background: linear-gradient(180deg, #10294f, #0d2450);
+  border: 2px solid #c9a227; border-radius: 999px; padding: 14px 26px 8px;
+  margin: 8px 0 0; text-align: center; }
+.nt-restkorpus .nt-pill-row { margin-bottom: 8px; }
+.nt-timerbox { margin: 8px 0; }
+.nt-timerbox:empty { margin: 0; }
+/* pílula de descanso flutuante do app na pele da Navy Test */
+.restbar.nt-rest { background: linear-gradient(180deg, #10294f, #0d2450);
+  border-color: #c9a227; color: #eef3f9; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+.restbar.nt-rest .rest-caps { color: #f2b632; }
+.restbar.nt-rest .rest-label { color: #9db8d6; }
+.restbar.nt-rest #rest-time { color: #fff; }
+.restbar.nt-rest .rest-btn { border-color: #1f5c9e; background: #0a1f44; color: #cfe2f7; }
+.restbar.nt-rest .rest-btn:active { background: #1f5c9e; }
+.restbar.nt-rest .rest-wide { border: 0; color: #231600;
+  background: linear-gradient(135deg, #c9a227, #f2b632); }
+.restbar.nt-rest .rest-track { background: #213953; }
+.restbar.nt-rest #rest-fg { background: linear-gradient(90deg, #c9a227, #f2b632); }
