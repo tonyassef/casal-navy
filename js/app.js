@@ -73,9 +73,13 @@ function startAddProfile() {
   $('#auth-cancel').classList.remove('hidden');
   showScreen('auth');
 }
-function openModal(html) { $('#modal-card').innerHTML = html; $('#modal').classList.remove('hidden'); }
-function closeModal() { $('#modal').classList.add('hidden'); }
-$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+let modalBackdropClose = null; // fechamento pelo fundo, quando o modal tem um (ex.: Voltar do editor)
+function openModal(html) { modalBackdropClose = null; $('#modal-card').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function closeModal() { modalBackdropClose = null; $('#modal').classList.add('hidden'); }
+$('#modal').addEventListener('click', e => {
+  if (e.target.id !== 'modal') return;
+  if (modalBackdropClose) modalBackdropClose(); else closeModal();
+});
 
 const APP_VERSION = 'v70'; // exibida na tela Conta
 /* ---------- estado ---------- */
@@ -654,7 +658,7 @@ function openExercise(i) {
     <button class="btn rest-start" id="m-timer">⏱ Descanso</button>
     <label class="lbl">Observações</label>
     <textarea id="m-notes" rows="2" placeholder="ex: dor no ombro, máquina ocupada...">${esc(st.notes)}</textarea>
-    <button class="btn primary" id="m-save">Salvar exercício</button>
+    <button class="btn primary" id="m-save">Salvar</button>
     <button class="btn" id="m-close">Voltar</button>`);
 
   const readFields = () => {
@@ -758,14 +762,18 @@ function openExercise(i) {
     startRestTimer(parseInt(st.rest, 10) || 180, name);
     toast('Descansando… te aviso quando acabar ⏱');
   });
-  $('#m-save').addEventListener('click', () => {
+  // Salvar/Voltar (COD-14, espelho do ExerciseSheet iOS): os dois
+  // persistem séries/flags/notas/plano e fecham sem aviso — no iOS o
+  // close(saved) sempre grava a entry; a única diferença é o toast.
+  // Tocar no fundo do modal é o mesmo Voltar (o onRequestClose de lá).
+  const closeExercise = (saved) => {
     readFields();
-    S.draft.entries[i] = st; saveDraft(); closeModal(); renderHoje(); toast('Exercício salvo ✓');
-  });
-  $('#m-close').addEventListener('click', () => {
-    readFields(); // voltar também salva o que foi digitado
     S.draft.entries[i] = st; saveDraft(); closeModal(); renderHoje();
-  });
+    if (saved) toast('Exercício salvo ✓');
+  };
+  $('#m-save').addEventListener('click', () => closeExercise(true));
+  $('#m-close').addEventListener('click', () => closeExercise(false));
+  modalBackdropClose = () => closeExercise(false);
 }
 
 /* timer de descanso flutuante: aparece sozinho ao concluir uma série,
