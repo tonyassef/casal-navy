@@ -113,10 +113,214 @@
     return m + ':' + String(s).padStart(2, '0');
   }
 
+
+  // ---------- Plano completo do curso (5 semanas × 7 dias) ----------
+  // A tela consome esta estrutura pronta: cada dia já traz os exercícios Navy
+  // com séries/alvos/descansos e a mescla com a academia. Dia Navy forte
+  // substitui a academia SEM consumir a fila; o próximo dia de academia pega
+  // o próximo rótulo da fila, então nenhum plano da rotação some.
+  var COURSE_STRONG_KINDS = { prt: true, push_strong: true, push_two_min: true, run_800: true };
+  var COURSE_GYM_KINDS = { push_technique: true, recovery: true, long_run: true, light: true };
+  var COURSE_DAY_TITLES = {
+    prt: 'PRT simulado', push_strong: 'Flexão forte + prancha',
+    push_technique: 'Flexão técnica + prancha', push_two_min: 'Blocos de 2 min + prancha',
+    run_800: 'Tiros de 800 m', long_run: 'Corrida leve longa', recovery: 'Recovery leve',
+    light: 'Dia leve', rest: 'Descanso',
+  };
+  var COURSE_WEEK_TITLES = {
+    1: 'Diagnóstico e base', 2: 'Construção', 3: 'Simulado e ajuste',
+    4: 'Pico de carga', 5: 'Reta final',
+  };
+
+  function courseDateISO(startISO, addDays) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(startISO || ''));
+    if (!m) throw new Error('cycleStartISO inválido (esperado AAAA-MM-DD)');
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + addDays));
+    if (addDays === 0 && (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3])) {
+      throw new Error('cycleStartISO inválido (data inexistente)');
+    }
+    return d.toISOString().slice(0, 10);
+  }
+  function courseWeekday(dateISO) {
+    var p = dateISO.split('-');
+    return (new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay() + 6) % 7; // Seg = 0
+  }
+  function courseSets(count, targetReps, targetSec, distanceM, restSec) {
+    var sets = [];
+    for (var i = 0; i < count; i++) {
+      sets.push({
+        index: i + 1, targetReps: targetReps, targetSec: targetSec,
+        distanceM: distanceM, restSec: restSec,
+      });
+    }
+    return sets;
+  }
+  function courseExercise(type, name, sets, restSec, placeholder, targetLabel, notes) {
+    return {
+      type: type, name: name, sets: sets, restSec: restSec,
+      placeholder: placeholder, targetLabel: targetLabel, notes: notes,
+    };
+  }
+  function coursePlank(p, week) {
+    if (!p) {
+      return courseExercise('plank', 'Prancha de antebraço',
+        courseSets(week === 5 ? 3 : 6, null, null, null, 30), 30, true,
+        (week === 5 ? 3 : 6) + ' × alvo após o diagnóstico',
+        'Antebraço no chão, corpo reto.');
+    }
+    return courseExercise('plank', 'Prancha de antebraço',
+      courseSets(p.plank.rounds, null, p.plank.sec, null, p.plank.restSec), p.plank.restSec, false,
+      p.plank.rounds + ' × ' + p.plank.sec + 's', 'Antebraço no chão, corpo reto.');
+  }
+  function courseExercises(kind, week, p) {
+    var ph = !p;
+    if (kind === 'rest') return [];
+    if (kind === 'prt') {
+      return [
+        courseExercise('prt_pushups', 'Flexões — máximo em 2 min',
+          courseSets(1, null, 120, null, 300), 300, ph, 'Máximo em 2:00',
+          'Só as válidas contam; descanso só em cima.'),
+        courseExercise('prt_plank', 'Prancha de antebraço — tempo máximo',
+          courseSets(1, null, null, null, 600), 600, ph, 'Tempo máximo',
+          'Duas correções de postura; na terceira a prova para e o tempo vale.'),
+        courseExercise('prt_run', 'Corrida de 1,5 milha',
+          courseSets(1, null, null, 2414, 0), 0, ph, '1,5 milha no menor tempo',
+          'Seis voltas de 400 m + 14 m.'),
+      ];
+    }
+    if (kind === 'push_strong') {
+      var strong = !p
+        ? courseExercise('push_strong', 'Flexão forte', [], 90, true,
+          'Alvo após o diagnóstico', 'Séries submáximas; pare antes da falha.')
+        : p.pushElevated
+          ? courseExercise('push_elevated', 'Flexão com mãos elevadas',
+            courseSets(6, 10, null, null, 90), 90, false, '6 × 10 reps',
+            'Apoio onde consiga 8–12 reps válidas; baixe o apoio ao passar de 12.')
+          : courseExercise('push_strong', 'Flexão forte',
+            courseSets(p.pushStrong.rounds, p.pushStrong.reps, null, null, p.pushStrong.restSec),
+            p.pushStrong.restSec, false,
+            p.pushStrong.rounds + ' × ' + p.pushStrong.reps + ' reps',
+            'Séries submáximas; pare antes da falha.');
+      return [strong, coursePlank(p, week)];
+    }
+    if (kind === 'push_technique') {
+      return [
+        courseExercise('push_technique', 'Flexão técnica',
+          courseSets(5, p ? p.technique.reps : null, null, null, 90), 90, ph,
+          p ? '5 × ' + p.technique.reps + ' reps' : '5 × alvo após o diagnóstico',
+          'Descida em 3 segundos, corpo reto.'),
+        coursePlank(p, week),
+      ];
+    }
+    if (kind === 'push_two_min') {
+      return [
+        courseExercise('push_two_min', 'Blocos de flexão de 2 min',
+          courseSets(2, p ? p.twoMin.targetRepsPerBlock : null, 120, null, 180), 180, ph,
+          p ? '2 × ~' + p.twoMin.targetRepsPerBlock + ' reps em 2:00' : '2 × alvo após o diagnóstico',
+          'Descanse em cima, sem tirar as mãos do chão.'),
+        coursePlank(p, week),
+      ];
+    }
+    if (kind === 'light') {
+      var lightReps = p ? (p.pushElevated ? 10 : p.pushStrong.reps) : null;
+      return [
+        courseExercise(p && p.pushElevated ? 'push_elevated' : 'light_push',
+          p && p.pushElevated ? 'Flexão leve com mãos elevadas' : 'Flexão leve',
+          courseSets(3, lightReps, null, null, 90), 90, ph,
+          p ? '3 × ' + lightReps + ' reps' : '3 × alvo após o diagnóstico',
+          'Rounds curtos, sem pressa e longe da falha.'),
+        coursePlank(p, week),
+      ];
+    }
+    if (kind === 'run_800') {
+      var count = week === 1 ? 2 : 3;
+      var rest = week === 4 ? 180 : 240;
+      return [courseExercise('run_800', 'Tiros de 800 m',
+        courseSets(count, null, p ? p.run800.targetSec : null, 800, rest), rest, ph,
+        p ? count + ' × 800 m em ' + fmtTime(p.run800.targetSec) : count + ' × 800 m — alvo após o diagnóstico',
+        'Ritmo de prova; complete cada tiro no tempo alvo.')];
+    }
+    if (kind === 'long_run') {
+      var longSec = LONG_MIN[week] * 60;
+      return [courseExercise('long_run', 'Corrida leve longa',
+        courseSets(1, null, longSec, null, 0), 0, false,
+        LONG_MIN[week] + ' min', 'Ritmo confortável, conseguindo conversar.')];
+    }
+    // recovery
+    return [courseExercise('recovery_run', 'Recovery leve',
+      courseSets(1, null, 18 * 60, null, 0), 0, false,
+      '18 min', 'Bem fácil, só para soltar as pernas.')];
+  }
+
+  function buildCyclePlan(baseTest, cycleStartISO, gymQueue) {
+    var startDate = courseDateISO(cycleStartISO, 0);
+    var queue = gymQueue == null ? [] : gymQueue.slice();
+    if (!Array.isArray(queue) || queue.some(function (x) { return typeof x !== 'string' || x.trim() === ''; })) {
+      throw new Error('gymQueue deve ser uma lista de rótulos de planos');
+    }
+    var hasBase = baseTest != null;
+    if (hasBase && (!isFinite(baseTest.pushups) || !isFinite(baseTest.plankSec) || !isFinite(baseTest.runSec) ||
+      baseTest.pushups < 0 || baseTest.plankSec < 0 || baseTest.runSec <= 0)) {
+      throw new Error('baseTest inválido (pushups, plankSec e runSec)');
+    }
+    var base = hasBase
+      ? { pushups: baseTest.pushups, plankSec: baseTest.plankSec, runSec: baseTest.runSec }
+      : null;
+    var gymCursor = 0;
+    var weeks = [];
+    var days = [];
+    for (var week = 1; week <= 5; week++) {
+      var prescription = hasBase ? prescribeWeek(base, week) : null;
+      var weekDays = [];
+      for (var offset = 0; offset < 7; offset++) {
+        var dayIndex = (week - 1) * 7 + offset;
+        var date = courseDateISO(startDate, dayIndex);
+        var kind = WEEK_LAYOUT[week][offset];
+        var replaced = !!COURSE_STRONG_KINDS[kind];
+        var gymPlan = null;
+        if (COURSE_GYM_KINDS[kind] && queue.length) {
+          gymPlan = queue[gymCursor % queue.length];
+          gymCursor++;
+        }
+        var title = kind === 'prt' && week === 1 ? 'Diagnóstico PRT'
+          : kind === 'prt' && week === 5 ? 'PRT simulado — reta final'
+          : COURSE_DAY_TITLES[kind];
+        var day = {
+          dayIndex: dayIndex, week: week, date: date, weekday: courseWeekday(date),
+          kind: kind, title: title, exercises: courseExercises(kind, week, prescription),
+          gymPlan: gymPlan, gymReplaced: replaced,
+          hasTargets: hasBase,
+        };
+        weekDays.push(day);
+        days.push(day);
+      }
+      weeks.push({
+        week: week, title: 'Semana ' + week + ' — ' + COURSE_WEEK_TITLES[week],
+        startDate: weekDays[0].date, endDate: weekDays[6].date,
+        prescription: prescription, days: weekDays,
+      });
+    }
+    return {
+      version: 1, standardsVersion: STANDARDS_VERSION, goalPoints: GOAL_POINTS,
+      startDate: startDate, endDate: days[34].date,
+      hasBaseTest: hasBase, needsDiagnostic: !hasBase, baseTest: base,
+      gymQueue: queue,
+      nextGymPlan: queue.length ? queue[gymCursor % queue.length] : null,
+      summary: {
+        totalDays: days.length,
+        gymDays: days.filter(function (d) { return d.gymPlan !== null; }).length,
+        replacedDays: days.filter(function (d) { return d.gymReplaced; }).length,
+        restDays: days.filter(function (d) { return d.kind === 'rest'; }).length,
+        prtDays: days.filter(function (d) { return d.kind === 'prt'; }).length,
+      },
+      weeks: weeks, days: days,
+    };
+  }
+
   var NavyCore = {
     F30_34: F30_34, STANDARDS_VERSION: STANDARDS_VERSION, GOAL_POINTS: GOAL_POINTS, PASS_POINTS: PASS_POINTS,
     scorePushups: scorePushups, scorePlank: scorePlank, scoreRun: scoreRun, scoreTest: scoreTest,
-    missingTo: missingTo, prescribeWeek: prescribeWeek, adjustSession: adjustSession,
+    missingTo: missingTo, prescribeWeek: prescribeWeek, adjustSession: adjustSession, buildCyclePlan: buildCyclePlan,
     WEEK_LAYOUT: WEEK_LAYOUT, elapsedSec: elapsedSec, remainingSec: remainingSec,
     PLANK_VOICE_MARKS: PLANK_VOICE_MARKS, runLapTargets: runLapTargets, fmtTime: fmtTime,
   };
