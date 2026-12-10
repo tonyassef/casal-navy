@@ -67,7 +67,7 @@ assert.ok(!html.includes('id="rest-float"'), 'botão Flutuar voltou pra barra');
 assert.ok(!css.includes('.rest-float-btn'), 'CSS do botão Flutuar voltou');
 
 // 6) versão amarrada (v118) (SW + app + CSS no index)
-assert.match(sw, /const CACHE = 'casal-navy-v120';/);
-assert.match(app, /APP_VERSION = 'v120'/);
-assert.ok(html.includes('css/style.css?v=120'));
+assert.match(sw, /const CACHE = 'casal-navy-v121';/);
+assert.match(app, /APP_VERSION = 'v121'/);
+assert.ok(html.includes('css/style.css?v=121'));
 console.log('restbar-modal-v116 ok');

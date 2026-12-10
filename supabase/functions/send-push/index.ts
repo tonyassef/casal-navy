@@ -77,8 +77,8 @@ async function pushToUserIds(
 // Frases Navy do check-in/out (v118, ordem do dono 10/12) — MESMO
 // banco do web (js/push-core.js) e do Expo, 1:1. Gira por
 // dia+usuário: sem repetir em dias seguidos.
-const CHECKIN_PHRASES = ["{name} chegou na academia! Hooyah, Marine — bora treinar juntos 🔥", "{name} já está a bordo! Âncora levantada, missão de hoje começou ⚓", "{name} entrou no convés! Tripulação completa, hora de remar 💪", "{name} chegou! Um já está na missão — falta você, Sailor 🎯"];
-const CHECKOUT_PHRASES = ["{name} saiu da academia! Bravo Zulu, missão cumprida 🏆", "{name} encerrou a missão de hoje. Orgulho da tripulação! ⚓", "{name} voltou pro porto. Treino pago, Bravo Zulu! 🌟", "{name} fechou o dia a bordo. Amanhã tem mais, Marine 🔥"];
+const CHECKIN_PHRASES = ["{name} chegou na academia! Hooyah, Sailor — bora treinar juntos 🔥", "{name} já está a bordo! Âncora levantada, missão de hoje começou ⚓", "{name} entrou no convés! Tripulação completa, hora de remar 💪", "{name} chegou! Um já está na missão — falta você, Sailor 🎯"];
+const CHECKOUT_PHRASES = ["{name} saiu da academia! Bravo Zulu, missão cumprida 🏆", "{name} encerrou a missão de hoje. Orgulho da tripulação! ⚓", "{name} voltou pro porto. Treino pago, Bravo Zulu! 🌟", "{name} fechou o dia a bordo. Amanhã tem mais, Sailor 🔥"];
 function crewPhrase(isOut: boolean, name: string, userId: string): string {
   const bank = isOut ? CHECKOUT_PHRASES : CHECKIN_PHRASES;
   const now = new Date();

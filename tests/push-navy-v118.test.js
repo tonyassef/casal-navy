@@ -1,5 +1,6 @@
 // Regressão v118 (ordem do dono 10/12): push com frases
-// motivacionais Navy (marinha/PRT, Hooyah, Bravo Zulu, Marines/SEALs/Sailors),
+// motivacionais Navy (marinha/PRT, Hooyah, Bravo Zulu, SEALs/Sailors/Warriors;
+// Marines fora por ordem do dono 10/12 — Eliza será Sailor),
 // tom de casal, português, rotação sem repetir seguida — mesmo
 // banco web (js/push-core.js) × Expo (notifications.ts) × edge
 // send-push, 1:1.
@@ -18,17 +19,22 @@ for (const m of all) {
   assert.ok(m.t.length <= 45 && m.b.length <= 95, 'frase curta: ' + m.t);
 }
 const joined = all.map(m => m.t + ' ' + m.b).join(' ');
-for (const word of ['Hooyah', 'Bravo Zulu', 'Marines', 'Navy SEALs', 'Sailors', 'Warriors', 'Anchors Aweigh', 'Semper Fortis', 'PRT', 'missão', 'tripulação']) {
+for (const word of ['Hooyah', 'Bravo Zulu', 'Navy SEALs', 'Sailors', 'Warriors', 'Anchors Aweigh', 'Semper Fortis', 'PRT', 'missão', 'tripulação']) {
   assert.ok(joined.includes(word), 'banco sem a palavra Navy: ' + word);
 }
 // nada do banco genérico antigo do KORPUS
-for (const dead of ['shipmate', 'guerreiro(a)', 'Modo fera', 'shape', 'sofá pode esperar']) {
+for (const dead of ['shipmate', 'Marine', 'Marines', 'guerreiro(a)', 'Modo fera', 'shape', 'sofá pode esperar']) {
   assert.ok(!joined.includes(dead), 'frase genérica antiga sobrou: ' + dead);
 }
 
-assert.equal(P.MORNING_MESSAGES_PT[0].t, '⚓ Bom dia, Marines!');
+assert.equal(P.MORNING_MESSAGES_PT[0].t, '⚓ Bom dia, Sailors!');
 assert.ok(P.MORNING_MESSAGES_PT[0].b.startsWith('Temos uma nova missão a bordo pra hoje'));
 assert.ok(!edge.toLowerCase().includes('shipmate'), 'edge ainda tem shipmate');
+assert.ok(!/\bMarines?\b/.test(edge), 'edge ainda tem Marine');
+assert.ok(!/\bMarines?\b/.test(sw), 'sw ainda tem Marine');
+const appJs = fs.readFileSync(__dirname + '/../js/app.js', 'utf8');
+assert.ok(!/\bMarines?\b/.test(appJs), 'app.js ainda tem Marine');
+assert.ok(appJs.includes('Hooyah, Sailor!'), 'saudação Chief Coach sem Sailor');
 
 // rotação: 60 dias seguidos sem repetir (Eliza e Antonio)
 for (const uid of ['eliza', 'antonio']) {
@@ -72,11 +78,12 @@ if (fs.existsSync(expoPath)) {
     assert.ok(expo.includes(m.t), 'Expo sem o título: ' + m.t);
     assert.ok(expo.includes(m.b), 'Expo sem o corpo: ' + m.b);
   }
+  assert.ok(!/\bMarines?\b/.test(expo), 'Expo ainda tem Marine');
 }
 
 // fiação web + versão v118 amarrada
 assert.ok(html.includes('js/push-core.js?v=1'));
 assert.ok(sw.includes("'js/push-core.js?v=1'"));
-assert.match(sw, /const CACHE = 'casal-navy-v120';/);
-assert.ok(html.includes('css/style.css?v=120'));
+assert.match(sw, /const CACHE = 'casal-navy-v121';/);
+assert.ok(html.includes('css/style.css?v=121'));
 console.log('push-navy-v118 ok');

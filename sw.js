@@ -7,12 +7,12 @@
    Agora: ativação NUNCA depende de precache, precache é leve
    (só o shell), e HTML/CSS/JS são network-first — versão nova
    entra na próxima abertura, sem depender da aba Conta. */
-const CACHE = 'casal-navy-v120';
+const CACHE = 'casal-navy-v121';
 // Só o shell leve entra no precache; imagens/áudio entram no
 // cache quando forem usados (runtime), sem travar a instalação.
 const ASSETS = [
   '.', 'index.html', 'manifest.json',
-  'css/style.css?v=120', 'css/navytest.css?v=113',
+  'css/style.css?v=121', 'css/navytest.css?v=113',
   'js/plans.js', 'js/history_seed.js', 'js/captcha.js?v=3', 'js/sb.js?v=78', 'js/store.js?v=79', 'js/fechamento-core.js?v=1', 'js/recados-core.js?v=2', 'js/mural-core.js?v=1', 'js/coach-core.js?v=1', 'js/push-core.js?v=1', 'js/app.js?v=100',
   'js/navy-core.js', 'js/navy-videos.js', 'js/navytest.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',
@@ -73,7 +73,7 @@ self.addEventListener('push', e => {
     const t = String(v == null ? '' : v).trim();
     return (!t || /undefined/i.test(t)) ? fb : t;
   };
-  const title = clean(d.title, '⚓ Novo recadinho, Marine');
+  const title = clean(d.title, '⚓ Novo recadinho, Sailor');
   // tocar na notificação leva AO RECADO (defeito 4): id viaja no payload
   const noteId = d.noteId ? String(d.noteId) : '';
   const url = d.url || ('./#recados' + (noteId ? '=' + encodeURIComponent(noteId) : ''));
