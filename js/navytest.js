@@ -77,7 +77,7 @@ function ntAsPrt(t) { return { pushups: t.pushups, plankSec: t.plank_s, runSec: 
 function ntRing(pts, label, value, miss) {
   const p = pts == null ? 0 : pts;
   const color = pts == null ? '#e05260' : (pts >= 60 ? '#22c55e' : (pts >= 50 ? '#f2b632' : '#e05260'));
-  return '<div class="nt-ev"><div class="nt-ring" style="background:conic-gradient(' + color + ' ' + (p * 3.6) + 'deg,#1f5c9e 0deg)">' +
+  return '<div class="nt-ev"><div class="nt-ring" style="background:conic-gradient(' + color + ' ' + (Math.min(360, p / 60 * 360)) + 'deg,#1f5c9e 0deg)">' +
     '<div class="nt-ring-in"><b>' + (pts == null ? '—' : pts) + '</b><small>PTS</small></div></div>' +
     '<div class="nt-evname">' + label + '</div><div class="nt-evval">' + value + '</div>' +
     (miss ? '<div class="nt-evmiss">' + miss + '</div>' : '') + '</div>';
