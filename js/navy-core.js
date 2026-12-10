@@ -317,12 +317,85 @@
     };
   }
 
+  // ---------- Fechamento PRT (extra/cardio DEPOIS do peso A–F) ----------
+  // Regra do Antonio: o plano de peso nunca é substituído; o PRT soma
+  // como fechamento do dia, 7 dias/semana. A letra do plano decide o
+  // fechamento (usa o que o peso do dia não usou); a semana decide a dose.
+  // Sem diagnóstico (base null): mesmos exercícios, alvo pendente — nada
+  // de número inventado.
+  function fechamentoFor(letter, week, base) {
+    var w = Math.min(5, Math.max(1, week | 0 || 1)) - 1;
+    var L = letter && 'ABCDEF'.indexOf(letter) >= 0 ? letter : null;
+    var PEND = 'alvo após o diagnóstico';
+    function ex(name, sets, targetLabel, restSec, notes) {
+      return { name: name, sets: sets, targetLabel: targetLabel, restSec: restSec, notes: notes || '' };
+    }
+    var title, minutesLabel, exercises;
+    if (L === 'A') {
+      title = 'Flexão forte';
+      var setsA = [6, 7, 6, 7, 3][w];
+      var elevated = base && base.pushups < 6;
+      var repsA = !base ? null : elevated ? 8
+        : Math.max(1, Math.round(base.pushups * [0.35, 0.40, 0.40, 0.45, 0.35][w]));
+      exercises = [ex(elevated ? 'Flexão com mãos elevadas' : 'Flexão', setsA,
+        base ? repsA + ' reps' : PEND, 90, 'Só as válidas contam — descanso só em cima')];
+      if (base && base.runSec > 1005) exercises.push(ex('Trote leve', 1, '10 min', 0, 'Ritmo de conversa'));
+      minutesLabel = base && base.runSec > 1005 ? '11–23 min' : '11–13 min';
+    } else if (L === 'B') {
+      title = 'Tiros de 400 m';
+      var tiros = [4, 5, 4, 5, 3][w];
+      var alvoB = base ? fmtTime(Math.round(base.runSec / 6.035 * [1.0, 0.977, 0.955, 0.955, 1.0][w])) + ' por tiro' : PEND;
+      exercises = [ex('Tiro de 400 m', tiros, alvoB, w === 4 ? 120 : 90, 'Descanso andando; nunca sprint máximo')];
+      minutesLabel = '21–25 min';
+    } else if (L === 'C') {
+      title = 'Prancha + mobilidade';
+      var secC = base ? Math.round(base.plankSec * [0.40, 0.45, 0.40, 0.50, 0.35][w]) + 's' : PEND;
+      exercises = [
+        ex('Prancha de antebraço', [6, 6, 6, 6, 3][w], secC, 30, 'Terminar antes da falha técnica'),
+        ex('Mobilidade', 1, '5 min', 0, 'Quadril, tornozelo e ombros'),
+      ];
+      minutesLabel = '10–11 min';
+    } else if (L === 'D') {
+      title = 'Ensaio PRT';
+      var rodadas = [2, 2, 2, 2, 1][w];
+      var alvoFlex = base ? Math.round(base.pushups * [0.60, 0.70, 0.60, 0.80, 0.50][w]) + ' reps em 2 min' : PEND;
+      var alvoPrancha = base ? Math.round(base.plankSec * [0.65, 0.75, 0.65, 0.85, 0.50][w]) + 's' : PEND;
+      exercises = [
+        ex('Flexão — bloco de 2 min', rodadas, alvoFlex, 180, 'Ensaio: some o alvo dentro dos 2 min'),
+        ex('Prancha longa', rodadas, alvoPrancha, 180, 'Logo depois da flexão, como na prova'),
+      ];
+      minutesLabel = '16–17 min';
+    } else if (L === 'E') {
+      title = 'Corrida contínua';
+      var minE = [20, 22, 20, 25, 15][w];
+      exercises = [ex('Corrida contínua', 1, minE + ' min', 0,
+        'Ritmo de conversa; últimos ' + (w === 3 ? 10 : 5) + ' min firmes')];
+      minutesLabel = minE + ' min';
+    } else if (L === 'F') {
+      title = 'Leve';
+      exercises = [
+        ex('Bike ou caminhada', 1, '8 min', 0, 'Folga do PRT — bem leve'),
+        ex('Mobilidade', 1, '4 min', 0, ''),
+      ];
+      minutesLabel = '12 min';
+    } else {
+      title = 'Regenerativo';
+      exercises = [
+        ex('Caminhada', 1, '10 min', 0, 'Confortável, opcional'),
+        ex('Mobilidade', 1, '8 min', 0, 'Quadril, tornozelo, ombros e respiração'),
+      ];
+      minutesLabel = '18 min';
+    }
+    return { letter: L, week: w + 1, title: title, minutesLabel: minutesLabel, exercises: exercises };
+  }
+
   var NavyCore = {
     F30_34: F30_34, STANDARDS_VERSION: STANDARDS_VERSION, GOAL_POINTS: GOAL_POINTS, PASS_POINTS: PASS_POINTS,
     scorePushups: scorePushups, scorePlank: scorePlank, scoreRun: scoreRun, scoreTest: scoreTest,
     missingTo: missingTo, prescribeWeek: prescribeWeek, adjustSession: adjustSession, buildCyclePlan: buildCyclePlan,
     WEEK_LAYOUT: WEEK_LAYOUT, elapsedSec: elapsedSec, remainingSec: remainingSec,
     PLANK_VOICE_MARKS: PLANK_VOICE_MARKS, runLapTargets: runLapTargets, fmtTime: fmtTime,
+    fechamentoFor: fechamentoFor,
   };
   global.NavyCore = NavyCore;
   if (typeof module !== 'undefined' && module.exports) module.exports = NavyCore;

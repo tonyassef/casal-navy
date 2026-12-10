@@ -722,7 +722,7 @@ function renderNavyPrt() {
 // ADAPTADOR CURSO-01: quando o núcleo expuser buildCyclePlan
 // (dia -> exercícios com séries/alvos/descanso), ele manda; até lá
 // (ou se vier vazio), o plano do dia nasce aqui do prescribeWeek.
-function ntNormalizeCyclePlan(plan) {
+function ntNormalizeWorkoutExercises(plan) {
   const list = Array.isArray(plan) ? plan : (plan && (plan.exercises || plan.items));
   if (!Array.isArray(list) || !list.length) return null;
   return list.map((ex, i) => {

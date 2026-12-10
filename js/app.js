@@ -14,6 +14,17 @@ function weekdayBR(iso) {
   const [y,m,d] = iso.split('-').map(Number);
   return dias[new Date(y, m-1, d).getDay()];
 }
+// descanso do plano pode vir "3 min", "90s", "1:30" ou numero (segundos)
+function restToSec(v) {
+  if (v == null || v === '') return 180;
+  if (typeof v === 'number') return v > 0 ? v : 180;
+  const t = String(v).trim().toLowerCase();
+  const mm = t.match(/^(\d+)\s*:\s*(\d{1,2})$/);
+  if (mm) return (+mm[1]) * 60 + (+mm[2]);
+  const n = parseFloat(t.replace(',', '.'));
+  if (!isFinite(n) || n <= 0) return 180;
+  return /min/.test(t) ? Math.round(n * 60) : Math.round(n);
+}
 function parseLoads(str) {
   const nums = String(str || '').match(/\d+(?:[.,]\d+)?/g);
   return nums ? nums.map(x => parseFloat(x.replace(',', '.'))) : [];
@@ -390,54 +401,35 @@ function navyDoneOn(st, dateISO) {
   return (st.sessions || []).some(s => s && s.planned_on === dateISO && s.status === 'done')
       || (st.tests || []).some(t => t && t.taken_on === dateISO);
 }
-/* Dias sem academia (forte/descanso) entre a âncora da rotação (ou o
-   início do ciclo, o que vier depois) e a data em vista — é o que pausa
-   a fila: pos = base + dias corridos − dias sem academia. Assinado pra
-   navegar pra datas passadas sem desencontrar a fila. */
-function navyNonGymDaysBefore(dateISO, baseDateISO) {
-  const st = navyCourseState();
-  if (!st) return 0;
-  const startISO = String(st.cycle.created_at || '').slice(0, 10);
-  if (!startISO) return 0;
-  const lo = startISO > baseDateISO ? startISO : baseDateISO;
-  const step = dateISO >= lo ? 1 : -1;
-  let count = 0;
-  const isoOf = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
-  const cur = new Date(lo + 'T12:00:00');
-  for (let i = 0; i < 400; i++) {
-    const iso = isoOf(cur);
-    if (step > 0 ? iso >= dateISO : iso <= dateISO) break;
-    const prev = new Date(cur); prev.setDate(prev.getDate() - 1);
-    const d = navyDayFor(step > 0 ? iso : isoOf(prev));
-    if (d && d.mode !== 'light') count += step;
-    cur.setDate(cur.getDate() + step);
-  }
-  return count;
+function navyLetterOf(d) {
+  const m = String((d && d.day) || '').match(/([A-F])\s*$/);
+  return m ? m[1] : null;
 }
-function navyCourseCard(navy) {
-  if (!navy) return '';
-  const label = NAVY_KIND_LABEL[navy.kind] || navy.kind;
-  let summary = '';
+/* Fechamento PRT do dia: o peso A–F fica inteiro e o PRT soma depois
+   (extra/cardio). Sem ciclo ativo, Hoje intocado. */
+function navyFechamentoCard(navy, d) {
+  if (!navy || typeof NavyCore === 'undefined' || !NavyCore.fechamentoFor) return '';
+  let base = null;
   try {
     const st = navyCourseState();
-    const base = st && (st.tests || []).find(t => t && t.is_valid !== false && t.pushups != null);
-    if (base && typeof ntTodaySummary === 'function') {
-      summary = ntTodaySummary(navy.kind, NavyCore.prescribeWeek(
-        { pushups: base.pushups, plankSec: base.plank_s, runSec: base.run_s }, navy.week));
-    } else if (!base && navy.kind !== 'rest') {
-      summary = '<p style="margin:0">Diagnóstico PRT pendente — é dele que saem as cargas do curso.</p>';
-    }
+    const t = st && (st.tests || []).find(x => x && x.is_valid !== false && x.pushups != null);
+    if (t) base = { pushups: t.pushups, plankSec: t.plank_s, runSec: t.run_s };
   } catch (e) {}
-  const btn = navy.done ? 'Ver na aba Navy ⚓'
-    : navy.mode === 'rest' ? 'Ver o curso ⚓' : 'Começar na aba Navy ⚓';
+  const f = NavyCore.fechamentoFor(navyLetterOf(d), navy.week, base);
+  const items = f.exercises.map(e => {
+    const dose = (e.sets > 1 ? e.sets + '× ' : '') + e.targetLabel;
+    const rest = e.restSec ? ' · descanso ' + (e.restSec >= 60 ? Math.round(e.restSec / 60 * 10) / 10 + ' min' : e.restSec + 's') : '';
+    return `<div class="sub" style="margin:2px 0">• <b>${esc(e.name)}</b> — ${esc(dose)}${esc(rest)}${e.notes ? ' · ' + esc(e.notes) : ''}</div>`;
+  }).join('');
+  const btn = navy.done ? 'Ver na aba Navy ⚓' : 'Fazer na aba Navy ⚓';
   return `<div class="nt-card" id="hoje-navy-card">
-    <h3>⚓ Curso Navy · Semana ${navy.week} de 5</h3>
-    <p style="margin:0 0 4px"><b>${esc(label)}</b>${navy.done ? ' · ✅ feito hoje' : ''}</p>
-    ${summary}
+    <h3>⚓ Fechamento PRT · Semana ${navy.week} de 5</h3>
+    <p style="margin:0 0 4px"><b>${esc(f.title)}</b> · ${esc(f.minutesLabel)}${navy.done ? ' · ✅ fechamento feito hoje' : ' · depois do peso, como extra/cardio'}</p>
+    ${base ? '' : '<p style="margin:0 0 4px">Diagnóstico PRT pendente — é dele que saem os alvos.</p>'}
+    ${items}
     <button class="nt-btn gold" id="hoje-navy-go">${btn}</button>
   </div>`;
 }
-
 function computeTodayIdx() {
   const days = S.plan.days, n = days.length || 1;
   const norm = x => ((x % n) + n) % n;
@@ -445,8 +437,8 @@ function computeTodayIdx() {
   const b = new Date(base.date + 'T12:00:00');
   const c = new Date(S.todayDate + 'T12:00:00');
   const diff = Math.round((c - b) / 864e5);
-  // CURSO-04: dia forte/descanso do Navy não consome plano da fila A–F.
-  let pos = norm(base.idx + diff - navyNonGymDaysBefore(S.todayDate, base.date));
+  // Peso nunca é substituído: a fila A–F anda todo dia, sem pausa do Navy.
+  let pos = norm(base.idx + diff);
   // se já concluiu um treino na data em vista, o plano dessa data é o treinado
   const tl = latestTodayLog();
   if (tl) {
@@ -486,27 +478,14 @@ function renderHoje() {
   // ativo daquela data (o Concluir apaga o rascunho; treino em andamento o mantém).
   const viewedDone = !!latestTodayLog() && !isDraftDay;
   const doneToday = (S.todayDate === todayISO()) && viewedDone;
-  // CURSO-04: dia do curso Navy na data em vista (null sem ciclo ativo).
+  // Dia do curso Navy na data em vista (null sem ciclo ativo). O peso
+  // fica inteiro sempre; o PRT entra como fechamento depois da Finalização.
   const navy = navyDayFor(S.todayDate);
-  // Forte/descanso substitui a academia — a menos que ela já tenha
-  // treinado academia nesse dia (registro existe: mostra o normal).
-  const navySub = !!(navy && navy.mode !== 'light' && !viewedDone);
 
   let h = profileBar() + checkinCard() + noteBanner() + deloadBanner() + (offline
     ? `<div class="card" style="border-color:var(--gold)"><div class="sub">📶 <b>Sem internet</b> — pode treinar normal, tudo sincroniza quando o sinal voltar.</div></div>`
     : '')
-    + navyCourseCard(navy)
-    + (navySub
-      ? `<div class="card"><div class="day-head">
-          <h3>${esc(dayLabel(d))}</h3><span class="badge">${esc(S.todayDate ? fmtBR(S.todayDate) : '')}</span>
-        </div>
-        <div class="sub">${navy.mode === 'rest'
-          ? '😴 <b>Descanso do curso Navy — sem academia hoje.</b>'
-          : '⚓ <b>Substituído pelo Navy hoje.</b>'} O ${esc(dayLabel(d))} volta amanhã na fila — nenhum plano some da rotação.</div>
-        <label class="lbl">Data do treino</label>
-        <input type="date" id="hoje-logdate" value="${esc(S.todayDate)}">
-      </div>`
-      : `<div class="card"><div class="day-head">
+    + `<div class="card"><div class="day-head">
       <h3>${esc(dayLabel(d))}</h3><span class="badge">${esc(S.todayDate ? fmtBR(S.todayDate) : '')}</span>
     </div>
     <div class="sub">${d.exercises.length} exercícios • descanso padrão 3 min</div>
@@ -515,12 +494,12 @@ function renderHoje() {
     <input type="date" id="hoje-logdate" value="${esc(S.todayDate)}">
     <label class="lbl">Treinar outro dia do plano</label>
     <select id="hoje-daypick">${days.map((x,i)=>`<option value="${i}" ${i===S.todayIdx?'selected':''}>${esc(dayLabel(x))}</option>`).join('')}</select>
-  </div>`)
+  </div>`
   + (viewedDone
     ? `<div class="card" style="border:2px solid #34c759"><div class="sub">✅ <b>${doneToday ? 'Treino de hoje já concluído' : 'Treino desse dia já concluído'}</b> — registrado no calendário com os pesos.${doneToday ? ' O plano do dia continua o mesmo.' : ''}</div></div>`
     : '');
 
-  if (!navySub) d.exercises.forEach((ex, i) => {
+  d.exercises.forEach((ex, i) => {
     const st = isDraftDay && draft.entries[i];
     const done = st && st.doneSets && st.doneSets.length && st.doneSets.every(Boolean) && st.doneSets.length >= parseInt(st.sets || ex.sets || 0);
     const w = st ? [st.weight, st.partnerWeight].filter(Boolean).map(esc).join(' + ') : '';
@@ -531,9 +510,9 @@ function renderHoje() {
       ${w?`<div class="w">${w}</div>`:''}${ex.custom_video?'<span title="Você tem um vídeo próprio neste exercício">📹</span>':''}<button class="yt-btn" data-yt="${i}" data-v="${st && st.variant === 'B' && ex.nameB ? 'B' : 'A'}" title="Ver vídeo no YouTube">▶️</button><div class="chev">›</div></div>`;
   });
 
-  // finalização + concluir: só em dia de academia (CURSO-04: concluir o
-  // Navy não conclui a academia e vice-versa — sem botão, sem engano)
-  if (!navySub) {
+  // finalização + fechamento PRT + concluir (concluir o peso não conclui
+  // o fechamento e vice-versa — cada um salva o seu)
+  {
   const fc = (draft && draft.cardio) || {}, fa = (draft && draft.abs) || {};
   h += `<div class="card"><h3>Finalização 🏁</h3>
     <label class="lbl">Cardio</label>
@@ -565,6 +544,7 @@ function renderHoje() {
     <div class="row2"><div><button class="btn" id="f-photo">📸 Adicionar foto do treino</button></div></div>
     <div id="f-photos" class="mini-thumbs"></div>
   </div>`;
+  h += navyFechamentoCard(navy, d);
   h += `<button class="btn primary" id="btn-finish">Concluir treino ✓</button>
         <button class="btn spotify" id="btn-spotify">🎵 Tocar playlist de treino</button>
         <button class="btn" id="btn-discard" style="${isDraftDay?'':'display:none'}">Descartar rascunho</button>`;
@@ -583,8 +563,7 @@ function renderHoje() {
   $('#hoje-logdate').addEventListener('change', e => {
     S.todayDate = e.target.value || todayISO();
     S.todayIdx = computeTodayIdx(); // o plano acompanha a data escolhida
-    const nd = navyDayFor(S.todayDate);
-    if (!(nd && nd.mode !== 'light')) ensureDraft(); // sem rascunho de academia em dia substituído
+    ensureDraft();
     renderHoje();
   });
   const daypick = $('#hoje-daypick');
@@ -902,7 +881,7 @@ function openExercise(i) {
       <div class="rest-caps">⏱ Descanso (segundos)</div>
       <div class="rest-row">
         <button type="button" class="rest-btn rest-step" id="m-rest-minus" title="Tirar 10 segundos">−10</button>
-        <span class="rest-num" id="m-rest-num">${esc(parseInt(st.rest || ex.rest, 10) || 180)}</span>
+        <span class="rest-num" id="m-rest-num">${esc(restToSec(st.rest || ex.rest))}</span>
         <button type="button" class="rest-btn rest-step" id="m-rest-plus" title="Adicionar 10 segundos">+10</button>
       </div>
       <input id="m-rest" type="hidden" value="${esc(st.rest || ex.rest || 180)}">
@@ -1062,7 +1041,7 @@ function openExercise(i) {
     rw.done = !rw.done; b.classList.toggle('on', rw.done);
     st.doneSets = st.setRows.map(x => !!x.done);
     S.draft.entries[i] = st; saveDraft(); // marca série e já salva
-    if (rw.done) startRestTimer(parseInt(st.rest, 10) || 180, name); // série feita → descansa
+    if (rw.done) startRestTimer(restToSec(st.rest), name); // série feita → descansa
   }));
   // toggles 🔥 aquecimento / D drop por série (flags warm/drop, como no iOS)
   $$('#m-setrows .set-flag').forEach(b => b.addEventListener('click', () => {
@@ -1080,7 +1059,7 @@ function openExercise(i) {
   });
   // pílula KORPUS do descanso: −10/+10 ajusta os segundos configurados
   // (o #m-rest oculto guarda o valor; readFields/auto-save seguem iguais)
-  const paintRestNum = () => { const n = $('#m-rest-num'); if (n) n.textContent = parseInt($('#m-rest').value, 10) || 180; };
+  const paintRestNum = () => { const n = $('#m-rest-num'); if (n) n.textContent = restToSec($('#m-rest').value); };
   const stepRest = d => {
     const inp = $('#m-rest'); if (!inp) return;
     inp.value = Math.max(10, (parseInt(inp.value, 10) || 180) + d);
@@ -1092,7 +1071,7 @@ function openExercise(i) {
   $('#m-timer').addEventListener('click', () => {
     readFields();
     S.draft.entries[i] = st; saveDraft(); closeModal();
-    startRestTimer(parseInt(st.rest, 10) || 180, name);
+    startRestTimer(restToSec(st.rest), name);
     toast('Descansando… te aviso quando acabar ⏱');
   });
   // Salvar/Voltar (COD-14, espelho do ExerciseSheet iOS): os dois
