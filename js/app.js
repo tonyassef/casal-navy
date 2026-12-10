@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v98'; // exibida na tela Conta
+const APP_VERSION = 'v99'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -3162,9 +3162,15 @@ function renderHistorico() {
     <canvas class="chart" id="h-chart" width="640" height="220"></canvas>
     <div class="sub" id="h-stat" style="margin-top:6px"></div></div>`;
 
-  h += `<div class="card"><h3>Treinos registrados</h3><div id="h-list">`;
+  const logsOpen = !!S.histLogsOpen;
+  const logsShown = logsOpen ? S.logs.slice(0,120) : S.logs.slice(0,3);
+  h += `<div class="card"><div class="card-head"><h3>Treinos registrados</h3>` +
+    (S.logs.length > 3
+      ? `<button class="hist-toggle" id="h-logs-toggle" aria-expanded="${logsOpen}">${logsOpen ? 'Recolher ▴' : `Ver todos (${S.logs.length}) ▾`}</button>`
+      : '') +
+    `</div><div id="h-list">`;
   if (!S.logs.length) h += '<div class="sub">Nenhum treino ainda. Bora treinar! 💪</div>';
-  S.logs.slice(0,120).forEach(l => {
+  logsShown.forEach(l => {
     h += `<div class="log-item" data-id="${l.id}"><div><b>${esc(fmtBR(l.log_date))}</b>
       <small>${esc(l.day_label)} • ${l.entries.length} exercícios</small></div><div class="chev">›</div></div>`;
   });
@@ -3194,6 +3200,11 @@ function renderHistorico() {
   if (keys.length) { drawChart(keys[0], names); $('#h-exsel').addEventListener('change', e=>drawChart(e.target.value, names)); }
 
   $$('#h-list .log-item').forEach(el => el.addEventListener('click', ()=>openLog(el.dataset.id)));
+  const hlt = $('#h-logs-toggle');
+  if (hlt) hlt.addEventListener('click', () => {
+    S.histLogsOpen = !S.histLogsOpen;
+    const y = window.scrollY; renderHistorico(); window.scrollTo(0, y);
+  });
   const bs = $('#btn-seed'); if (bs) bs.addEventListener('click', importSeed);
   // medidas corporais
   const bms = $('#bm-save');
