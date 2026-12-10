@@ -14,9 +14,15 @@
   --radius:14px; --tabbar-h:64px;
 }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+/* COD-18 (GLOBAL-4): UM sistema de fontes nos dois apps — esta pilha
+   do SISTEMA é a referência; o iOS usa a fonte do sistema com os
+   mesmos pesos por papel (fontWeight), sem família customizada. */
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   min-height:100vh;}
+/* controles não herdam fonte por padrão no navegador — sem isto,
+   botão/input nascem na fonte da UA, fora do sistema acima */
+button,input,select,textarea{font:inherit;}
 /* marca d'água: aquarela do casal de NWU (ASSEF/AGUILAR) ao fundo, bem clarinha, em todas as telas — pedido do Tony, 01/12/2026 */
 body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
   background:url('../img/fundo-casal.svg') center 30%/cover no-repeat;opacity:.30;}
