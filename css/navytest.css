@@ -1,0 +1,56 @@
+/* navytest.css — Aba Navy Test (padrão visual dos mockups do ChatGPT:
+   azul-marinho + dourado, cabeçalho com a foto do casal, anéis de pontos).
+   Escopo total no prefixo .nt- pra não vazar pro resto do app. */
+#screen-navy { background: #0a1f44; }
+#screen-navy .topbar { background: rgba(10,31,68,.95); border-bottom: 1px solid #1f5c9e; }
+#screen-navy .topbar h2 { color: #f5f7fa; }
+.nt-wrap { color: #eef3f9; padding-bottom: 8px; }
+.nt-header { width: 100%; display: block; border-bottom: 3px solid #c9a227; }
+.nt-body { padding: 14px; }
+.nt-card { background: #10294f; border: 1px solid #1f5c9e; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.nt-card h3 { margin: 0 0 8px; color: #f2b632; font-size: 15px; letter-spacing: .06em; text-transform: uppercase; }
+.nt-muted { color: #9db8d6; font-size: 13px; }
+.nt-big { font-size: 30px; font-weight: 800; color: #fff; }
+.nt-btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 700; cursor: pointer; margin: 8px 0; background: #1f5c9e; color: #fff; }
+.nt-btn.gold { background: linear-gradient(135deg, #c9a227, #f2b632); color: #231600; }
+.nt-btn.ghost { background: transparent; border: 1px solid #1f5c9e; color: #cfe2f7; }
+.nt-btn:disabled { opacity: .45; cursor: default; }
+.nt-row { display: flex; gap: 10px; }
+.nt-row > * { flex: 1; }
+.nt-events { display: flex; gap: 10px; }
+.nt-ev { flex: 1; background: #0d2450; border: 1px solid #1f5c9e; border-radius: 14px; padding: 12px 8px; text-align: center; }
+.nt-ring { width: 74px; height: 74px; margin: 0 auto 6px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.nt-ring-in { width: 58px; height: 58px; border-radius: 50%; background: #0a1f44; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.nt-ring b { font-size: 20px; color: #fff; line-height: 1; }
+.nt-ring small { font-size: 9px; color: #9db8d6; letter-spacing: .08em; }
+.nt-ev .nt-evname { font-size: 12px; color: #cfe2f7; font-weight: 700; letter-spacing: .04em; }
+.nt-ev .nt-evval { font-size: 13px; color: #fff; margin-top: 2px; }
+.nt-ev .nt-evmiss { font-size: 11px; color: #f2b632; margin-top: 2px; }
+.nt-status { text-align: center; padding: 10px 0 2px; }
+.nt-status .nt-verdict { font-size: 24px; font-weight: 800; color: #fff; }
+.nt-status .nt-verdict.fail { color: #ff8f9a; }
+.nt-status .nt-verdict.pass { color: #7ee2a8; }
+.nt-timer { font-size: 64px; font-weight: 800; text-align: center; color: #fff; font-variant-numeric: tabular-nums; margin: 10px 0; }
+.nt-timer small { display: block; font-size: 13px; color: #9db8d6; font-weight: 600; letter-spacing: .05em; }
+.nt-count { font-size: 44px; font-weight: 800; text-align: center; color: #f2b632; }
+.nt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.nt-chip { padding: 6px 10px; border-radius: 999px; border: 1px solid #1f5c9e; font-size: 13px; color: #cfe2f7; }
+.nt-chip.done { background: #c9a227; border-color: #c9a227; color: #231600; font-weight: 700; }
+.nt-chip.now { border-color: #f2b632; color: #f2b632; font-weight: 700; }
+.nt-marks { margin: 10px 0; }
+.nt-mark { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 8px; background: #0d2450; margin-bottom: 5px; font-size: 14px; color: #9db8d6; }
+.nt-mark.hit { color: #231600; background: linear-gradient(135deg, #c9a227, #f2b632); font-weight: 700; }
+.nt-bar { height: 10px; border-radius: 6px; background: #0d2450; overflow: hidden; margin: 4px 0 10px; }
+.nt-bar > div { height: 100%; background: linear-gradient(90deg, #e05260, #f2b632 55%, #22c55e); }
+.nt-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.nt-table th, .nt-table td { padding: 7px 6px; border-bottom: 1px solid #1f5c9e; text-align: left; color: #eef3f9; }
+.nt-table th { color: #9db8d6; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.nt-input { width: 100%; background: #0d2450; border: 1px solid #1f5c9e; color: #fff; border-radius: 10px; padding: 12px; font-size: 16px; margin-bottom: 10px; }
+.nt-video { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1f5c9e; }
+.nt-video:last-child { border-bottom: 0; }
+.nt-video .nt-vname { font-size: 15px; color: #eef3f9; }
+.nt-video a { flex: none; background: #e05260; color: #fff; text-decoration: none; font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 8px; }
+.nt-steps { display: flex; gap: 6px; margin-bottom: 12px; }
+.nt-step { flex: 1; text-align: center; font-size: 11px; padding: 7px 2px; border-radius: 8px; background: #0d2450; color: #9db8d6; border: 1px solid #1f5c9e; }
+.nt-step.now { color: #231600; background: linear-gradient(135deg, #c9a227, #f2b632); font-weight: 700; border-color: #c9a227; }
+.nt-step.done { color: #7ee2a8; border-color: #1f9d63; }

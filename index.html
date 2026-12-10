@@ -13,6 +13,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/navytest.css">
 </head>
 <body>
 <div id="app">
@@ -88,6 +89,12 @@
     <div class="content" id="album-content"></div>
   </section>
 
+  <!-- ============ NAVY TEST ============ -->
+  <section id="screen-navy" class="screen hidden">
+    <header class="topbar"><h2>⚓ Navy Test</h2></header>
+    <div class="content" id="navy-content" style="padding:0"></div>
+  </section>
+
   <!-- ============ CONTA ============ -->
   <section id="screen-conta" class="screen hidden">
     <header class="topbar"><h2>Conta</h2></header>
@@ -95,14 +102,15 @@
   </section>
 
   <nav id="tabbar" class="hidden">
-    <button data-screen="hoje" class="active">🏋️<span>Hoje</span></button>
-    <button data-screen="desafios">⚔️<span>Duelo</span></button>
-    <button data-screen="calendario">🗓️<span>Calendário</span></button>
-    <button data-screen="historico">📊<span>Evolução</span></button>
-    <button data-screen="album">📸<span>Álbum</span></button>
-    <button data-screen="recados">💌<span>Recados</span></button>
-    <button data-screen="plano">📋<span>Plano</span></button>
-    <button data-screen="conta">👤<span>Conta</span></button>
+    <button data-screen="hoje" class="active"><span class="tab-ic">🏋️</span><span>Hoje</span></button>
+    <button data-screen="desafios"><span class="tab-ic">⚔️</span><span>Duelo</span></button>
+    <button data-screen="calendario"><span class="tab-ic">🗓️</span><span>Calendário</span></button>
+    <button data-screen="historico"><span class="tab-ic">📊</span><span>Evolução</span></button>
+    <button data-screen="album"><span class="tab-ic">📸</span><span>Álbum</span></button>
+    <button data-screen="recados"><span class="tab-ic">💌</span><span>Recados</span></button>
+    <button data-screen="plano"><span class="tab-ic">📋</span><span>Plano</span></button>
+    <button data-screen="navy"><span class="tab-ic">⚓</span><span>Navy Test</span></button>
+    <button data-screen="conta"><span class="tab-ic">👤</span><span>Conta</span></button>
   </nav>
 </div>
 
@@ -128,5 +136,8 @@
 <script src="js/sb.js?v=77"></script>
 <script src="js/store.js?v=77"></script>
 <script src="js/app.js?v=83"></script>
+<script src="js/navy-core.js"></script>
+<script src="js/navy-videos.js"></script>
+<script src="js/navytest.js"></script>
 </body>
 </html>

@@ -1,0 +1,515 @@
+// navytest.js — Aba Navy Test (PRT) do Casal Navy — web app.
+// Depende de: NavyCore (js/navy-core.js), NAVY_VIDEOS (js/navy-videos.js),
+// SB/Store (sb.js/store.js) e helpers de app.js ($, $$, esc, toast, todayISO).
+// Dados: local-first (localStorage) + sync best-effort no Supabase
+// (navy_cycles / navy_tests / navy_sessions — ver supabase/navy_test.sql).
+// Timers: SEMPRE Date.now() - início salvo (nunca contar ticks).
+'use strict';
+
+const NT = {
+  view: 'dash',          // dash | prt | session | evo | tec
+  cycle: null, tests: [], sessions: [],
+  active: null,          // runtime do PRT ou da sessão (persistido)
+  loaded: false,
+};
+
+function ntUid() {
+  return (crypto.randomUUID ? crypto.randomUUID() :
+    'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    }));
+}
+function ntKey() { return 'navytest_v1_' + (Store.user ? Store.user.id : 'anon'); }
+function ntSaveLocal() {
+  try {
+    localStorage.setItem(ntKey(), JSON.stringify({
+      cycle: NT.cycle, tests: NT.tests, sessions: NT.sessions, active: NT.active,
+    }));
+  } catch (e) {}
+}
+function ntLoadLocal() {
+  try {
+    const raw = localStorage.getItem(ntKey());
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    NT.cycle = d.cycle || null; NT.tests = d.tests || [];
+    NT.sessions = d.sessions || []; NT.active = d.active || null;
+  } catch (e) {}
+}
+async function ntSyncUp(table, row) {
+  if (!SB.ready || !SB.token || !Store.user) return;
+  try { await SB.upsert(table, Object.assign({ user_id: Store.user.id }, row), 'id'); } catch (e) {}
+}
+async function ntLoadRemote() {
+  if (!SB.ready || !SB.token || !Store.user) return;
+  try {
+    const [cy, te, se] = await Promise.all([
+      SB.sel('navy_cycles', '?user_id=eq.' + Store.user.id + '&closed_at=is.null&order=created_at.desc&limit=1'),
+      SB.sel('navy_tests', '?user_id=eq.' + Store.user.id + '&order=taken_on.desc&limit=50'),
+      SB.sel('navy_sessions', '?user_id=eq.' + Store.user.id + '&order=planned_on.desc&limit=100'),
+    ]);
+    const byId = (arr) => { const m = {}; arr.forEach(r => { m[r.id] = r; }); return m; };
+    const merge = (local, remote) => { const m = byId(local); remote.forEach(r => { m[r.id] = r; }); return Object.values(m); };
+    if (cy && cy.length) NT.cycle = cy[0];
+    if (te) NT.tests = merge(NT.tests, te).sort((a, b) => (a.taken_on < b.taken_on ? 1 : -1));
+    if (se) NT.sessions = merge(NT.sessions, se);
+    ntSaveLocal();
+  } catch (e) { /* offline: fica com o local */ }
+}
+
+function ntBaseTest() {
+  return NT.tests.find(t => t.is_valid !== false && t.pushups != null) || null;
+}
+function ntWeek() {
+  if (!NT.cycle) return 1;
+  const start = NT.cycle.created_at ? new Date(NT.cycle.created_at) : new Date();
+  const days = Math.floor((Date.now() - start.getTime()) / 86400000);
+  return Math.min(5, Math.max(1, Math.floor(days / 7) + 1));
+}
+function ntTodayKind() {
+  const dow = (new Date().getDay() + 6) % 7; // Seg = 0
+  return NavyCore.WEEK_LAYOUT[ntWeek()][dow];
+}
+function ntAsPrt(t) { return { pushups: t.pushups, plankSec: t.plank_s, runSec: t.run_s }; }
+
+/* ================= DASHBOARD ================= */
+function ntRing(pts, label, value, miss) {
+  const p = pts == null ? 0 : pts;
+  const color = pts == null ? '#e05260' : (pts >= 60 ? '#22c55e' : (pts >= 50 ? '#f2b632' : '#e05260'));
+  return '<div class="nt-ev"><div class="nt-ring" style="background:conic-gradient(' + color + ' ' + (p * 3.6) + 'deg,#1f5c9e 0deg)">' +
+    '<div class="nt-ring-in"><b>' + (pts == null ? '—' : pts) + '</b><small>PTS</small></div></div>' +
+    '<div class="nt-evname">' + label + '</div><div class="nt-evval">' + value + '</div>' +
+    (miss ? '<div class="nt-evmiss">' + miss + '</div>' : '') + '</div>';
+}
+function renderNavyDash() {
+  const el = $('#navy-content');
+  const head = '<img class="nt-header" src="img/navy-header.jpg" alt="Navy Test — Casal Navy">';
+  if (!NT.cycle) {
+    el.innerHTML = head + '<div class="nt-body"><div class="nt-card"><h3>Começar</div></h3>' +
+      '<p class="nt-muted">A aba Navy Test monta um ciclo de 5 semanas pro PRT dela: diagnóstico, treino por % do máximo e simulados — flexão, prancha de antebraço e corrida de 1,5 milha (feminino 30–34, meta de 60 pontos em cada prova).</p>' +
+      '<label class="nt-muted">Data da prova (se já tiver)</label>' +
+      '<input type="date" id="nt-test-date" class="nt-input">' +
+      '<button class="nt-btn gold" id="nt-create-cycle">Criar ciclo de 5 semanas</button></div></div>';
+    $('#nt-create-cycle').addEventListener('click', async () => {
+      const d = $('#nt-test-date').value || null;
+      NT.cycle = { id: ntUid(), test_date: d, context: 'fleet', goal_points: 60, standards_version: NavyCore.STANDARDS_VERSION, created_at: new Date().toISOString(), closed_at: null };
+      ntSaveLocal(); ntSyncUp('navy_cycles', NT.cycle);
+      renderNavy();
+      toast('Ciclo criado ⚓ Agora faça o diagnóstico PRT.');
+    });
+    return;
+  }
+  const base = ntBaseTest();
+  const week = ntWeek();
+  let html = head + '<div class="nt-body">';
+  html += '<p class="nt-muted" style="margin:2px 0 10px">Ciclo de 5 semanas · Semana ' + week + ' de 5' +
+    (NT.cycle.test_date ? ' · Prova em ' + NT.cycle.test_date.split('-').reverse().join('/') : '') + '</p>';
+  if (!base) {
+    html += '<div class="nt-card"><h3>Diagnóstico PRT</h3>' +
+      '<p class="nt-muted">Antes de montar o treino, ela faz o PRT completo uma vez: flexões em 2 min, prancha e 1,5 milha, na ordem oficial com os descansos cronometrados. É desse resultado que saem todas as cargas.</p>' +
+      '<button class="nt-btn gold" id="nt-start-prt">Fazer o diagnóstico agora</button></div>';
+  } else {
+    const prt = ntAsPrt(base);
+    const sc = NavyCore.scoreTest(prt);
+    const miss = NavyCore.missingTo(prt, 60);
+    html += '<div class="nt-status"><div class="nt-verdict ' + (sc.pass ? 'pass' : 'fail') + '">' +
+      (sc.pass ? 'Hoje ela passaria ✅' : 'Hoje ela reprovaria') + '</div>' +
+      '<p class="nt-muted">Média ' + (sc.average == null ? '—' : String(sc.average).replace('.', ',')) + ' · prova mais fraca: ' +
+      ({ pushups: 'flexão', plank: 'prancha', run: 'corrida' })[sc.weakest] + '</p></div>';
+    html += '<div class="nt-events">' +
+      ntRing(sc.pushups, 'FLEXÃO', base.pushups + ' reps', miss.pushupsReps ? 'faltam ' + miss.pushupsReps + ' p/ 60' : 'meta 60 ✓') +
+      ntRing(sc.plank, 'PRANCHA', NavyCore.fmtTime(base.plank_s), miss.plankSec ? 'faltam ' + miss.plankSec + 's p/ 60' : 'meta 60 ✓') +
+      ntRing(sc.run, 'CORRIDA', NavyCore.fmtTime(base.run_s), miss.runSec ? 'faltam ' + miss.runSec + 's p/ 60' : 'meta 60 ✓') +
+      '</div>';
+    const kind = ntTodayKind();
+    const presc = NavyCore.prescribeWeek(prt, week);
+    html += '<div class="nt-card" style="margin-top:12px"><h3>Treino de hoje</h3>' + ntTodaySummary(kind, presc) +
+      (kind !== 'rest' && kind !== 'prt' ? '<button class="nt-btn gold" id="nt-start-session">Começar treino</button>' : '') +
+      (kind === 'prt' ? '<button class="nt-btn gold" id="nt-start-prt">Fazer o PRT simulado</button>' : '') +
+      '</div>';
+    html += '<button class="nt-btn" id="nt-start-prt2">PRT Simulado</button>';
+  }
+  html += '<div class="nt-row"><button class="nt-btn ghost" id="nt-go-evo">📊 Evolução</button>' +
+    '<button class="nt-btn ghost" id="nt-go-tec">🎬 Técnica e vídeos</button></div>';
+  html += '</div>';
+  el.innerHTML = html;
+  const sp = $('#nt-start-prt'); if (sp) sp.addEventListener('click', () => ntStartPrt(base ? 'simulated' : 'diagnostic'));
+  const sp2 = $('#nt-start-prt2'); if (sp2) sp2.addEventListener('click', () => ntStartPrt('simulated'));
+  const ss = $('#nt-start-session'); if (ss) ss.addEventListener('click', ntStartTodaySession);
+  $('#nt-go-evo').addEventListener('click', () => { NT.view = 'evo'; renderNavy(); });
+  $('#nt-go-tec').addEventListener('click', () => { NT.view = 'tec'; renderNavy(); });
+}
+function ntTodaySummary(kind, p) {
+  const m = {
+    prt: 'Dia de PRT simulado — as 3 provas na ordem oficial.',
+    push_strong: 'Flexão forte ' + (p.pushElevated ? '(mãos elevadas — regressão)' : p.pushStrong.rounds + ' × ' + p.pushStrong.reps + ' a cada 90s') + ' + prancha ' + p.plank.rounds + ' × ' + p.plank.sec + 's.',
+    push_technique: 'Flexão técnica ' + p.technique.rounds + ' × ' + p.technique.reps + ' (descida em 3s) + prancha ' + p.plank.rounds + ' × ' + p.plank.sec + 's.',
+    push_two_min: 'Blocos de 2 min: 2 × ~' + p.twoMin.targetRepsPerBlock + ' reps descansando em cima + prancha ' + p.plank.rounds + ' × ' + p.plank.sec + 's.',
+    run_800: 'Tiros de 800 m: ' + p.run800.count + ' × ' + NavyCore.fmtTime(p.run800.targetSec) + ' (descanso ' + Math.round(p.run800.restSec / 60) + ' min).',
+    long_run: 'Corrida leve longa: ' + p.longRunMin + ' min em ritmo confortável.',
+    recovery: 'Recovery leve: 15–20 min bem fácil.',
+    light: 'Dia leve: ' + p.plank.rounds + ' rounds curtos de flexão e prancha, sem pressa.',
+    rest: 'Descanso. 😴',
+  };
+  return '<p style="margin:0">' + (m[kind] || '') + '</p>';
+}
+
+/* ================= EVOLUÇÃO ================= */
+function renderNavyEvo() {
+  const el = $('#navy-content');
+  let html = '<div class="nt-body"><button class="nt-btn ghost" id="nt-back">← Voltar</button>';
+  if (!NT.tests.length) {
+    html += '<div class="nt-card"><p class="nt-muted">Nenhum teste ainda. O primeiro é o diagnóstico, na tela inicial da aba.</p></div>';
+  } else {
+    html += NT.tests.map(t => {
+      const sc = NavyCore.scoreTest(ntAsPrt(t));
+      const bar = (pts) => '<div class="nt-bar"><div style="width:' + (pts == null ? 0 : pts) + '%"></div></div>';
+      return '<div class="nt-card"><h3>' + ({ diagnostic: 'Diagnóstico', simulated: 'PRT Simulado', official: 'PRT Oficial' })[t.kind] +
+        ' · ' + t.taken_on.split('-').reverse().join('/') + '</h3>' +
+        '<table class="nt-table"><tr><th>Prova</th><th>Marca</th><th>Pontos</th></tr>' +
+        '<tr><td>Flexão</td><td>' + t.pushups + ' reps</td><td>' + (sc.pushups == null ? 'abaixo de 45' : sc.pushups) + '</td></tr>' +
+        '<tr><td>Prancha</td><td>' + NavyCore.fmtTime(t.plank_s) + '</td><td>' + (sc.plank == null ? 'abaixo de 45' : sc.plank) + '</td></tr>' +
+        '<tr><td>Corrida</td><td>' + NavyCore.fmtTime(t.run_s) + '</td><td>' + (sc.run == null ? 'abaixo de 45' : sc.run) + '</td></tr></table>' +
+        '<p class="nt-muted" style="margin:8px 0 2px">Média: <b style="color:#fff">' + (sc.average == null ? '—' : String(sc.average).replace('.', ',')) + '</b> · ' +
+        (sc.pass ? '<span style="color:#7ee2a8">PASSA</span>' : '<span style="color:#ff8f9a">REPROVA</span>') + ' (mínimo 45 em cada prova; meta 60)</p>' +
+        bar(sc.average) + '</div>';
+    }).join('');
+  }
+  html += '</div>';
+  el.innerHTML = html;
+  $('#nt-back').addEventListener('click', () => { NT.view = 'dash'; renderNavy(); });
+}
+
+/* ================= TÉCNICA / VÍDEOS ================= */
+function renderNavyTec() {
+  const el = $('#navy-content');
+  const items = Object.keys(NAVY_VIDEOS).map(k =>
+    '<div class="nt-video"><span class="nt-vname">' + esc(k) + '</span>' +
+    '<a href="' + NAVY_VIDEOS[k] + '" target="_blank" rel="noopener">▶ Ver vídeo</a></div>').join('');
+  el.innerHTML = '<div class="nt-body"><button class="nt-btn ghost" id="nt-back">← Voltar</button>' +
+    '<div class="nt-card"><h3>Técnica das provas</h3>' + items +
+    '<p class="nt-muted" style="margin-top:10px">Na prova: flexão só descansa EM CIMA, corpo reto — joelho no chão encerra o teste. Prancha: antebraços no chão, mãos NÃO entrelaçadas.</p></div></div>';
+  $('#nt-back').addEventListener('click', () => { NT.view = 'dash'; renderNavy(); });
+}
+
+/* ================= ÁUDIO / VOZ ================= */
+let ntAC = null;
+function ntBeep(freq, ms) {
+  try {
+    ntAC = ntAC || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ntAC.createOscillator(), g = ntAC.createGain();
+    o.frequency.value = freq || 880; g.gain.value = 0.12;
+    o.connect(g); g.connect(ntAC.destination);
+    o.start(); o.stop(ntAC.currentTime + (ms || 150) / 1000);
+  } catch (e) {}
+}
+function ntSpeak(text) {
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'pt-BR'; u.rate = 1.05;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+/* ================= PRT (diagnóstico / simulado) ================= */
+function ntStartPrt(kind) {
+  ntBeep(660, 80); // destrava o áudio no gesto
+  NT.active = { mode: 'prt', kind, step: 'pushups', startTs: Date.now(), valid: 0, invalid: 0, repSecs: [], restSkipped: false, lastMark: -1, laps: [] };
+  NT.view = 'prt'; ntSaveLocal(); renderNavy();
+}
+function ntPrtSteps(activeStep) {
+  const steps = [['pushups', 'Flexão'], ['rest5', 'Descanso'], ['plank', 'Prancha'], ['rest10', 'Descanso'], ['run', 'Corrida']];
+  const idx = steps.findIndex(s => s[0] === activeStep);
+  return '<div class="nt-steps">' + steps.map((s, i) =>
+    '<div class="nt-step' + (i === idx ? ' now' : (i < idx ? ' done' : '')) + '">' + s[1] + '</div>').join('') + '</div>';
+}
+function renderNavyPrt() {
+  const el = $('#navy-content');
+  const a = NT.active;
+  if (!a) { NT.view = 'dash'; renderNavy(); return; }
+  let html = '<div class="nt-body">' + ntPrtSteps(a.step) +
+    '<p class="nt-muted">' + (a.kind === 'diagnostic' ? 'Diagnóstico PRT' : 'PRT Simulado') + ' — ordem oficial, sem pausar o relógio.</p>';
+  if (a.step === 'pushups') {
+    html += '<div class="nt-card"><h3>Prova 1 de 3 — Flexão (2 min)</h3>' +
+      '<div class="nt-timer"><span id="nt-timer-num">2:00</span><small>RESTANTES · parceiro conta no celular dela</small></div>' +
+      '<div class="nt-count">' + a.valid + ' <small style="font-size:16px;color:#9db8d6">válidas</small></div>' +
+      '<div class="nt-row"><button class="nt-btn gold" id="nt-pu-ok">+1 válida</button>' +
+      '<button class="nt-btn ghost" id="nt-pu-bad">Não valeu (' + a.invalid + ')</button></div>' +
+      '<p class="nt-muted">Descanso só em cima, corpo reto. Joelho no chão, mão fora do chão ou descida curta = não vale.</p></div>';
+  } else if (a.step === 'rest5' || a.step === 'rest10') {
+    const total = a.step === 'rest5' ? 300 : 600;
+    html += '<div class="nt-card"><h3>Descanso oficial — ' + Math.round(total / 60) + ' min</h3>' +
+      '<div class="nt-timer"><span id="nt-timer-num">' + NavyCore.fmtTime(total) + '</span><small>ATÉ A PRÓXIMA PROVA</small></div>' +
+      '<button class="nt-btn gold" id="nt-rest-go">Começar ' + (a.step === 'rest5' ? 'a prancha' : 'a corrida') + ' agora</button>' +
+      '<p class="nt-muted">Pular o descanso faz o teste deixar de contar como oficial.</p></div>';
+  } else if (a.step === 'plank') {
+    const marks = NavyCore.PLANK_VOICE_MARKS.map(m =>
+      '<div class="nt-mark" data-mark="' + m.sec + '"><span>' + NavyCore.fmtTime(m.sec) + '</span><span>' + m.pts + ' pts</span></div>').join('');
+    html += '<div class="nt-card"><h3>Prova 2 de 3 — Prancha de antebraço</h3>' +
+      '<div class="nt-timer"><span id="nt-timer-num">0:00</span><small>A VOZ AVISA CADA MARCO — ELA NÃO OLHA A TELA</small></div>' +
+      '<div class="nt-marks">' + marks + '</div>' +
+      '<button class="nt-btn gold" id="nt-plank-stop">Parar</button>' +
+      '<p class="nt-muted">Para quando o joelho tocar, o quadril sair da linha ou os antebraços saírem do chão.</p></div>';
+  } else if (a.step === 'run') {
+    html += '<div class="nt-card"><h3>Prova 3 de 3 — Corrida 1,5 milha</h3>' +
+      '<div class="nt-timer"><span id="nt-timer-num">0:00</span><small>6 VOLTAS DE 400 M + 14 M</small></div>' +
+      '<div class="nt-chips">' + a.laps.map((s, i) => '<span class="nt-chip done">Volta ' + (i + 1) + ' · ' + NavyCore.fmtTime(s) + '</span>').join('') + '</div>' +
+      '<button class="nt-btn" id="nt-run-lap">⏱ Volta (' + a.laps.length + '/6)</button>' +
+      '<button class="nt-btn gold" id="nt-run-finish">Chegou!</button>' +
+      '<div class="nt-row"><input type="number" id="nt-run-min" class="nt-input" placeholder="min" min="0">' +
+      '<input type="number" id="nt-run-sec" class="nt-input" placeholder="seg" min="0" max="59"></div>' +
+      '<button class="nt-btn ghost" id="nt-run-manual">Usar tempo manual</button></div>';
+  } else if (a.step === 'result') {
+    const t = { pushups: a.valid, plank_s: a.plankSec, run_s: a.runSec };
+    const sc = NavyCore.scoreTest(ntAsPrt(t));
+    const miss = NavyCore.missingTo(ntAsPrt(t), 60);
+    html += '<div class="nt-card"><div class="nt-status"><div class="nt-verdict ' + (sc.pass ? 'pass' : 'fail') + '">' +
+      (sc.pass ? 'PASSA ✅' : 'REPROVA') + '</div><p class="nt-muted">Média ' + (sc.average == null ? '—' : String(sc.average).replace('.', ',')) + '</p></div>' +
+      '<table class="nt-table"><tr><th>Prova</th><th>Marca</th><th>Pontos</th><th>Falta p/ 60</th></tr>' +
+      '<tr><td>Flexão</td><td>' + t.pushups + ' reps</td><td>' + (sc.pushups == null ? '<45' : sc.pushups) + '</td><td>' + (miss.pushupsReps ? miss.pushupsReps + ' reps' : '✓') + '</td></tr>' +
+      '<tr><td>Prancha</td><td>' + NavyCore.fmtTime(t.plank_s) + '</td><td>' + (sc.plank == null ? '<45' : sc.plank) + '</td><td>' + (miss.plankSec ? miss.plankSec + 's' : '✓') + '</td></tr>' +
+      '<tr><td>Corrida</td><td>' + NavyCore.fmtTime(t.run_s) + '</td><td>' + (sc.run == null ? '<45' : sc.run) + '</td><td>' + (miss.runSec ? miss.runSec + 's (' + miss.runSecPerLap + 's/volta)' : '✓') + '</td></tr></table>' +
+      (a.restSkipped ? '<p class="nt-muted">⚠️ Descanso pulado: salvo como treino, não recalibra o ciclo.</p>' : '') +
+      '<button class="nt-btn gold" id="nt-prt-save">Salvar e montar o treino</button>' +
+      '<button class="nt-btn ghost" id="nt-prt-discard">Descartar</button></div>';
+  }
+  html += '<button class="nt-btn ghost" id="nt-prt-cancel">Cancelar o teste</button></div>';
+  el.innerHTML = html;
+  const q = (id) => document.getElementById(id);
+  if (q('nt-pu-ok')) q('nt-pu-ok').addEventListener('click', () => {
+    a.valid++; a.repSecs.push(NavyCore.elapsedSec(a.startTs, Date.now())); ntSaveLocal(); renderNavy();
+  });
+  if (q('nt-pu-bad')) q('nt-pu-bad').addEventListener('click', () => { a.invalid++; ntSaveLocal(); renderNavy(); });
+  if (q('nt-rest-go')) q('nt-rest-go').addEventListener('click', () => {
+    const total = a.step === 'rest5' ? 300 : 600;
+    if (NavyCore.remainingSec(a.startTs, Date.now(), total) > 0) a.restSkipped = true;
+    a.step = a.step === 'rest5' ? 'plank' : 'run'; a.startTs = Date.now(); a.lastMark = -1;
+    ntSaveLocal(); renderNavy();
+  });
+  if (q('nt-plank-stop')) q('nt-plank-stop').addEventListener('click', () => {
+    a.plankSec = NavyCore.elapsedSec(a.startTs, Date.now());
+    a.step = 'rest10'; a.startTs = Date.now(); ntSaveLocal(); renderNavy();
+  });
+  if (q('nt-run-lap')) q('nt-run-lap').addEventListener('click', () => {
+    if (a.laps.length < 6) { a.laps.push(NavyCore.elapsedSec(a.startTs, Date.now())); ntSaveLocal(); renderNavy(); }
+  });
+  const finishRun = (sec) => { a.runSec = sec; a.step = 'result'; ntSaveLocal(); renderNavy(); };
+  if (q('nt-run-finish')) q('nt-run-finish').addEventListener('click', () =>
+    finishRun(Math.ceil((Date.now() - a.startTs) / 1000)));
+  if (q('nt-run-manual')) q('nt-run-manual').addEventListener('click', () => {
+    const m = parseInt(q('nt-run-min').value || '0', 10), s = parseInt(q('nt-run-sec').value || '0', 10);
+    if (m > 0 || s > 0) finishRun(m * 60 + s);
+  });
+  if (q('nt-prt-save')) q('nt-prt-save').addEventListener('click', async () => {
+    const row = {
+      id: ntUid(), cycle_id: NT.cycle.id, kind: a.kind, taken_on: todayISO(),
+      pushups: a.valid, pushups_invalid: a.invalid, pushup_seconds: a.repSecs,
+      plank_s: a.plankSec, run_s: a.runSec, run_splits: a.laps,
+      rests_s: null, end_reasons: null, is_valid: !a.restSkipped,
+    };
+    NT.tests.unshift(row); NT.active = null; NT.view = 'dash';
+    ntSaveLocal(); ntSyncUp('navy_tests', row); renderNavy();
+    toast('Teste salvo ⚓ Treino montado a partir dele.');
+  });
+  if (q('nt-prt-discard')) q('nt-prt-discard').addEventListener('click', () => { NT.active = null; NT.view = 'dash'; ntSaveLocal(); renderNavy(); });
+  if (q('nt-prt-cancel')) q('nt-prt-cancel').addEventListener('click', () => { NT.active = null; NT.view = 'dash'; ntSaveLocal(); renderNavy(); });
+}
+
+/* ================= SESSÃO DE TREINO ================= */
+function ntStartTodaySession() {
+  const base = ntBaseTest(); if (!base) return;
+  const week = ntWeek(), kind = ntTodayKind();
+  const p = NavyCore.prescribeWeek(ntAsPrt(base), week);
+  const phases = [];
+  if (kind === 'push_strong' || kind === 'push_technique' || kind === 'push_two_min' || kind === 'light') {
+    if (kind === 'push_two_min') {
+      phases.push({ type: 'twomin', target: p.twoMin.targetRepsPerBlock, label: 'Bloco 1 de 2 min' });
+      phases.push({ type: 'rest', sec: 180, label: 'Descanso entre blocos' });
+      phases.push({ type: 'twomin', target: p.twoMin.targetRepsPerBlock, label: 'Bloco 2 de 2 min' });
+    } else {
+      const reps = kind === 'push_technique' ? p.technique.reps : (p.pushElevated ? 10 : p.pushStrong.reps);
+      const rounds = kind === 'light' ? 3 : (kind === 'push_technique' ? p.technique.rounds : (p.pushElevated ? 6 : p.pushStrong.rounds));
+      for (let i = 0; i < rounds; i++) {
+        phases.push({ type: 'push', target: reps, label: 'Flexão — round ' + (i + 1) + ' de ' + rounds + (p.pushElevated ? ' (mãos elevadas)' : '') });
+        if (i < rounds - 1) phases.push({ type: 'rest', sec: 90, label: 'Descanso' });
+      }
+    }
+    phases.push({ type: 'rest', sec: 60, label: 'Transição pra prancha' });
+    for (let i = 0; i < p.plank.rounds; i++) {
+      phases.push({ type: 'plank', target: p.plank.sec, label: 'Prancha — round ' + (i + 1) + ' de ' + p.plank.rounds });
+      if (i < p.plank.rounds - 1) phases.push({ type: 'rest', sec: 30, label: 'Descanso' });
+    }
+  } else if (kind === 'run_800') {
+    for (let i = 0; i < p.run800.count; i++) {
+      phases.push({ type: 'tiro', target: p.run800.targetSec, label: 'Tiro ' + (i + 1) + ' de ' + p.run800.count + ' — 800 m' });
+      if (i < p.run800.count - 1) phases.push({ type: 'rest', sec: p.run800.restSec, label: 'Descanso' });
+    }
+  } else { // long_run / recovery
+    phases.push({ type: 'longrun', target: (kind === 'recovery' ? 18 : p.longRunMin) * 60, label: kind === 'recovery' ? 'Recovery leve' : 'Corrida leve longa' });
+  }
+  phases.push({ type: 'feedback', label: 'Fechamento' });
+  NT.active = { mode: 'session', kind, week, phases, idx: 0, phaseStartTs: Date.now(), done: [], running: false, baseTestId: base.id, presc: p };
+  NT.view = 'session'; ntSaveLocal(); renderNavy();
+}
+function ntPhase() { return NT.active.phases[NT.active.idx]; }
+function ntAdvancePhase(record) {
+  const a = NT.active;
+  if (record !== undefined) a.done.push(record);
+  a.idx++; a.phaseStartTs = Date.now(); a.running = false;
+  if (a.idx >= a.phases.length) { ntFinishSession(); return; }
+  ntSaveLocal(); renderNavy();
+}
+function renderNavySession() {
+  const el = $('#navy-content');
+  const a = NT.active;
+  if (!a || a.mode !== 'session') { NT.view = 'dash'; renderNavy(); return; }
+  const ph = ntPhase();
+  let html = '<div class="nt-body"><p class="nt-muted">Semana ' + a.week + ' · ' + ph.label + '</p>';
+  if (ph.type === 'push') {
+    html += '<div class="nt-card"><div class="nt-count">' + ph.target + ' <small style="font-size:16px;color:#9db8d6">flexões agora</small></div>' +
+      '<button class="nt-btn gold" id="nt-s-done">Fiz as ' + ph.target + '</button>' +
+      '<button class="nt-btn ghost" id="nt-s-less">Fiz menos</button><div id="nt-less-row"></div></div>';
+  } else if (ph.type === 'twomin') {
+    html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
+      '<div class="nt-timer"><span id="nt-timer-num">2:00</span><small>SOME ~' + ph.target + ' REPS EM SÉRIES DE 2–4, DESCANSANDO EM CIMA</small></div>' +
+      '<div class="nt-count"><span id="nt-two-count">0</span> <small style="font-size:16px;color:#9db8d6">reps</small></div>' +
+      '<button class="nt-btn" id="nt-two-add">+1 rep</button>' +
+      '<button class="nt-btn gold" id="nt-s-done">Encerrar o bloco</button></div>';
+  } else if (ph.type === 'plank') {
+    html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
+      '<div class="nt-timer"><span id="nt-timer-num">0:00</span><small>META ' + NavyCore.fmtTime(ph.target) + ' · ANTEBRAÇO NO CHÃO</small></div>' +
+      '<button class="nt-btn gold" id="nt-s-done">Encerrar</button></div>';
+  } else if (ph.type === 'rest') {
+    html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
+      '<div class="nt-timer"><span id="nt-timer-num">' + NavyCore.fmtTime(ph.sec) + '</span><small>DESCANSO</small></div>' +
+      '<button class="nt-btn gold" id="nt-s-done">Pular descanso</button></div>';
+  } else if (ph.type === 'tiro') {
+    html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
+      '<div class="nt-timer"><span id="nt-timer-num">0:00</span><small>RITMO ALVO ' + NavyCore.fmtTime(ph.target) + '</small></div>' +
+      '<button class="nt-btn gold" id="nt-tiro-toggle">' + (a.running ? 'Parar o tiro' : 'Começar o tiro') + '</button></div>';
+  } else if (ph.type === 'longrun') {
+    html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
+      '<div class="nt-timer"><span id="nt-timer-num">0:00</span><small>META ' + NavyCore.fmtTime(ph.target) + ' · RITMO CONFORTÁVEL</small></div>' +
+      '<button class="nt-btn gold" id="nt-s-done">Encerrar</button></div>';
+  } else if (ph.type === 'feedback') {
+    html += '<div class="nt-card"><h3>Como foi?</h3>' +
+      '<p class="nt-muted">Esforço (1–10)</p><div class="nt-chips" id="nt-effort">' +
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<button class="nt-chip" data-v="' + n + '">' + n + '</button>').join('') + '</div>' +
+      '<p class="nt-muted">Dor (0–10)</p><div class="nt-chips" id="nt-pain">' +
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<button class="nt-chip" data-v="' + n + '">' + n + '</button>').join('') + '</div>' +
+      '<button class="nt-btn gold" id="nt-s-save" disabled>Salvar sessão</button></div>';
+  }
+  html += '<button class="nt-btn ghost" id="nt-s-cancel">Cancelar a sessão</button></div>';
+  el.innerHTML = html;
+  const q = (id) => document.getElementById(id);
+  if (q('nt-s-done')) q('nt-s-done').addEventListener('click', () => {
+    if (ph.type === 'push') ntAdvancePhase({ type: 'push', target: ph.target, done: ph.target });
+    else if (ph.type === 'twomin') ntAdvancePhase({ type: 'twomin', target: ph.target, done: a.twoCount || 0 });
+    else if (ph.type === 'plank') ntAdvancePhase({ type: 'plank', target: ph.target, done: NavyCore.elapsedSec(a.phaseStartTs, Date.now()) });
+    else if (ph.type === 'longrun') ntAdvancePhase({ type: 'longrun', done: NavyCore.elapsedSec(a.phaseStartTs, Date.now()) });
+    else ntAdvancePhase();
+  });
+  if (q('nt-s-less')) q('nt-s-less').addEventListener('click', () => {
+    q('nt-less-row').innerHTML = '<div class="nt-chips">' +
+      Array.from({ length: ph.target }, (_, i) => '<button class="nt-chip" data-v="' + i + '">' + i + '</button>').join('') + '</div>';
+    $$('#nt-less-row .nt-chip').forEach(b => b.addEventListener('click', () =>
+      ntAdvancePhase({ type: 'push', target: ph.target, done: +b.dataset.v, failed: true })));
+  });
+  if (q('nt-two-add')) q('nt-two-add').addEventListener('click', () => {
+    a.twoCount = (a.twoCount || 0) + 1; ntSaveLocal();
+    const c = q('nt-two-count'); if (c) c.textContent = a.twoCount;
+  });
+  if (q('nt-tiro-toggle')) q('nt-tiro-toggle').addEventListener('click', () => {
+    if (!a.running) { a.running = true; a.phaseStartTs = Date.now(); ntSaveLocal(); renderNavy(); }
+    else ntAdvancePhase({ type: 'tiro', target: ph.target, done: NavyCore.elapsedSec(a.phaseStartTs, Date.now()) });
+  });
+  if (ph.type === 'feedback') {
+    let effort = null, pain = null;
+    const wire = (id, set) => $$(id + ' .nt-chip').forEach(b => b.addEventListener('click', () => {
+      $$(id + ' .nt-chip').forEach(x => x.classList.remove('done')); b.classList.add('done');
+      set(+b.dataset.v); q('nt-s-save').disabled = (effort === null || pain === null);
+    }));
+    wire('#nt-effort', v => { effort = v; });
+    wire('#nt-pain', v => { pain = v; });
+    q('nt-s-save').addEventListener('click', () => { a.effort = effort; a.pain = pain; ntAdvancePhase(); });
+  }
+  if (q('nt-s-cancel')) q('nt-s-cancel').addEventListener('click', () => { NT.active = null; NT.view = 'dash'; ntSaveLocal(); renderNavy(); });
+}
+function ntFinishSession() {
+  const a = NT.active;
+  const failedRounds = a.done.filter(d => d.failed).length;
+  const adj = NavyCore.adjustSession({ failedRounds, effort: a.effort || 7, pain: a.pain || 0 }, 0);
+  const kindMap = { push_strong: 'push_strong', push_technique: 'push_technique', push_two_min: 'push_two_min', run_800: 'run_800', long_run: 'run_long', recovery: 'run_recovery', light: 'push_strong' };
+  const row = {
+    id: ntUid(), cycle_id: NT.cycle.id, base_test_id: a.baseTestId, week: a.week,
+    planned_on: todayISO(), kind: kindMap[a.kind] || 'push_strong',
+    prescribed: a.presc, done: a.done, effort: a.effort || null,
+    pain: a.pain != null ? { score: a.pain } : null, status: 'done',
+  };
+  NT.sessions.unshift(row); NT.active = null; NT.view = 'dash';
+  ntSaveLocal(); ntSyncUp('navy_sessions', row); renderNavy();
+  toast(adj.kind === 'suspend' ? 'Sessão salva. Dor alta: pare o movimento e avalie. ⚠️' :
+    adj.kind === 'reduce_reps' ? 'Sessão salva ✓ Próxima: 1 rep a menos por round.' :
+    'Sessão salva ✓');
+}
+
+/* ================= DISPATCH + TICK ================= */
+let ntTickId = null;
+function renderNavy() {
+  if (!NT.loaded) {
+    NT.loaded = true; ntLoadLocal();
+    ntLoadRemote().then(() => { if (S.screen === 'navy') renderNavy(); });
+  }
+  if (NT.active && NT.active.mode === 'prt') renderNavyPrt();
+  else if (NT.active && NT.active.mode === 'session') renderNavySession();
+  else if (NT.view === 'evo') renderNavyEvo();
+  else if (NT.view === 'tec') renderNavyTec();
+  else renderNavyDash();
+  const needsTick = NT.active && (NT.view === 'prt' || NT.view === 'session');
+  if (needsTick && !ntTickId) ntTickId = setInterval(ntTick, 250);
+  if (!needsTick && ntTickId) { clearInterval(ntTickId); ntTickId = null; }
+}
+function ntTick() {
+  const a = NT.active; if (!a) return;
+  const num = document.getElementById('nt-timer-num'); if (!num) return;
+  const now = Date.now();
+  if (a.mode === 'prt') {
+    if (a.step === 'pushups') {
+      const r = NavyCore.remainingSec(a.startTs, now, 120);
+      num.textContent = NavyCore.fmtTime(r);
+      if (r <= 10 && r > 0 && a.lastBeep !== r) { a.lastBeep = r; ntBeep(990, 90); }
+      if (r <= 0) { ntBeep(1320, 300); a.step = 'rest5'; a.startTs = now; ntSaveLocal(); renderNavy(); }
+    } else if (a.step === 'rest5' || a.step === 'rest10') {
+      const total = a.step === 'rest5' ? 300 : 600;
+      const r = NavyCore.remainingSec(a.startTs, now, total);
+      num.textContent = NavyCore.fmtTime(r);
+      if (r <= 0) { ntBeep(1320, 300); ntSpeak(a.step === 'rest5' ? 'Prancha' : 'Corrida'); const q = document.getElementById('nt-rest-go'); if (q) q.click(); }
+    } else if (a.step === 'plank') {
+      const e = NavyCore.elapsedSec(a.startTs, now);
+      num.textContent = NavyCore.fmtTime(e);
+      NavyCore.PLANK_VOICE_MARKS.forEach((m, i) => {
+        const markEl = document.querySelector('[data-mark="' + m.sec + '"]');
+        if (markEl && e >= m.sec) markEl.classList.add('hit');
+        if (e >= m.sec && a.lastMark < i) { a.lastMark = i; ntSpeak(m.pts + ' pontos'); ntBeep(1180, 120); }
+      });
+    } else if (a.step === 'run') {
+      num.textContent = NavyCore.fmtTime(NavyCore.elapsedSec(a.startTs, now));
+    }
+  } else if (a.mode === 'session') {
+    const ph = ntPhase(); if (!ph) return;
+    if (ph.type === 'rest') {
+      const r = NavyCore.remainingSec(a.phaseStartTs, now, ph.sec);
+      num.textContent = NavyCore.fmtTime(r);
+      if (r <= 0) { ntBeep(1320, 250); ntAdvancePhase({ type: 'rest', sec: ph.sec }); }
+    } else if (ph.type === 'plank' || ph.type === 'longrun' || ph.type === 'twomin') {
+      const total = ph.type === 'twomin' ? 120 : null;
+      const e = NavyCore.elapsedSec(a.phaseStartTs, now);
+      num.textContent = NavyCore.fmtTime(total ? Math.max(0, total - e) : e);
+      if (ph.type === 'plank' && e >= ph.target) { ntBeep(1320, 250); ntSpeak('Tempo'); ntAdvancePhase({ type: 'plank', target: ph.target, done: ph.target }); }
+      if (ph.type === 'twomin' && e >= 120) { ntBeep(1320, 250); const b = document.getElementById('nt-s-done'); if (b) b.click(); }
+    } else if (ph.type === 'tiro' && a.running) {
+      num.textContent = NavyCore.fmtTime(NavyCore.elapsedSec(a.phaseStartTs, now));
+    }
+  }
+}

@@ -257,6 +257,7 @@ function refreshActive() {
   else if (s === 'calendario') renderCalendario();
   else if (s === 'desafios') renderDesafios();
   else if (s === 'album') renderAlbum();
+  else if (s === 'navy') renderNavy();
 }
 
 function showScreen(name) {
@@ -283,7 +284,7 @@ async function enterApp() {
   const n = S.plan.days.length || 1;
   S.todayIdx = computeTodayIdx(); // fixo por dia; anda so no dia seguinte ao treino feito
   if (S.draft && S.draft.logDate !== S.todayDate) { /* mantem rascunho de outro dia */ }
-  renderHoje(); renderHistorico(); renderPlano(); renderConta(); renderCalendario(); renderRecados(); renderDesafios(); renderAlbum();
+  renderHoje(); renderHistorico(); renderPlano(); renderConta(); renderCalendario(); renderRecados(); renderDesafios(); renderAlbum(); renderNavy();
   showScreen('hoje');
   // Sessão morta (refresh recusado no boot): o app abriu com o cache,
   // mas nada que escreve vai passar — avisa UMA vez, na entrada.
