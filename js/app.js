@@ -538,6 +538,43 @@ function syncWeightFromRows(st) {
   const w2s = (st.setRows || []).map(rw => (rw.w2 || '').trim()).filter(Boolean);
   if (w2s.length) st.partnerWeight = w2s.every(w => w === w2s[0]) ? w2s[0] : w2s.join('/');
 }
+/* Calculadora de anilhas (COD-07) — porte literal de
+   src/lib/core/plates.ts do iOS (PlatesCalc do Android): dado o
+   peso total e a barra, as anilhas de CADA LADO (guloso, da maior
+   pra menor), na unidade de exibição. A unidade segue o meta.unit
+   como no iOS (padrão lbs, que é a unidade do editor web; kg
+   quando configurado) — as cargas moram em lbs. */
+function platesBars(lbs) { return lbs ? [45, 35] : [20, 15]; }
+function platesList(lbs) { return lbs ? [45, 35, 25, 10, 5, 2.5] : [25, 20, 15, 10, 5, 2.5, 1.25]; }
+function platesCalc(target, bar, lbs) {
+  if (target <= bar) return null;
+  let side = (target - bar) / 2;
+  const used = [];
+  for (const p of platesList(lbs)) {
+    while (side >= p - 1e-9) {
+      used.push(p);
+      side = Math.round((side - p) * 100) / 100;
+    }
+  }
+  const achieved = bar + 2 * used.reduce((a, b) => a + b, 0);
+  return { perSide: used, achieved, exact: Math.abs(achieved - target) <= 0.01 };
+}
+function fmtPlate(v) {
+  if (v === Math.floor(v)) return String(Math.trunc(v));
+  return String(v).replace(/0+$/, '').replace(/\.$/, '');
+}
+/* texto do resultado do painel — os mesmos textos do PlatesPanel
+   do iOS, incluindo o aviso quando não fecha exato. */
+function platesResultHtml(target, bar, lbs, unit) {
+  const parsed = Number(String(target).replace(',', '.'));
+  const t = Number.isFinite(parsed) ? parsed : 0;
+  if (t <= 0) return '<div class="plates-hint">Digite o peso total pra ver as anilhas.</div>';
+  if (t <= bar) return '<div class="plates-hint">O peso é menor ou igual ao da barra — sem anilhas.</div>';
+  const r = platesCalc(t, bar, lbs);
+  if (!r) return '';
+  return `<div class="plates-result">Cada lado: ${r.perSide.length === 0 ? '—' : r.perSide.map(fmtPlate).join(' + ')} (${unit} por lado)</div>`
+    + `<div class="plates-sub">${r.exact ? '✓ Fecha exato!' : `Mais perto possível: ${fmtPlate(r.achieved)} ${unit}`}</div>`;
+}
 function openExercise(i) {
   ensureDraft();
   // marca o início do treino (pra calcular a duração no "treino pago")
@@ -636,6 +673,8 @@ function openExercise(i) {
       <input type="file" id="m-videocam" accept="video/*" capture="user" style="display:none">
       <div class="sub" id="m-videostatus"></div>
     </div>
+    <button class="btn small" id="m-plates-toggle">🏋️ Anilhas</button>
+    <div class="plates-panel" id="m-plates" hidden></div>
     ${ex.nameB ? `<div class="ab-toggle">
       <button class="${st.variant==='A'?'active':''}" data-v="A">Plano A<br><small>${esc(ex.nameA)}</small></button>
       <button class="${st.variant==='B'?'active':''}" data-v="B">Plano B<br><small>${esc(ex.nameB)}</small></button>
@@ -677,6 +716,50 @@ function openExercise(i) {
     st.variant = b.dataset.v; S.draft.entries[i] = st; saveDraft(); openExercise(i);
   }));
   $('#m-yt').addEventListener('click', () => window.open(ytUrlFor(ex, st.variant), '_blank'));
+  // ---- calculadora de anilhas (COD-07, espelho do PlatesPanel do iOS) ----
+  // O painel monta ao abrir e desmonta ao fechar: o alvo nasce do
+  // peso da primeira série de trabalho (parte antes da '/'),
+  // convertido pra unidade de exibição, e a barra é a primeira da
+  // unidade — igual ao remember do iOS. Como o campo só nasce no
+  // clique, ele fica fora do auto-save do editor (não é dado do
+  // exercício, é só conta).
+  $('#m-plates-toggle').addEventListener('click', () => {
+    const panel = $('#m-plates');
+    if (!panel.hidden) { panel.hidden = true; panel.innerHTML = ''; return; }
+    const kg = !!(S.meta && S.meta.unit === 'kg');
+    const unit = kg ? 'kg' : 'lbs';
+    const bars = platesBars(!kg);
+    let bar = bars[0];
+    const firstW = String((st.setRows.find(rw => rw.warm !== true) || {}).w || '').split('/')[0].trim();
+    const firstLbs = parseFloat(firstW.replace(',', '.'));
+    const target0 = firstLbs > 0
+      ? String(Math.round((kg ? firstLbs / 2.20462 : firstLbs) * 10) / 10).replace('.', ',')
+      : '';
+    panel.innerHTML = `
+      <div class="plates-title">🏋️ Calculadora de anilhas</div>
+      <div class="plates-row">
+        <div class="plates-col">
+          <label class="plates-label" for="m-plates-target">Peso total (${unit})</label>
+          <input id="m-plates-target" inputmode="decimal" value="${esc(target0)}">
+        </div>
+        <div class="plates-col">
+          <div class="plates-label">Barra (${unit})</div>
+          <div class="plates-bars">${bars.map(b => `<button type="button" class="plates-bar${b === bar ? ' on' : ''}" data-bar="${b}">${fmtPlate(b)}</button>`).join('')}</div>
+        </div>
+      </div>
+      <div id="m-plates-result"></div>`;
+    panel.hidden = false;
+    const paintPlates = () => {
+      $('#m-plates-result').innerHTML = platesResultHtml($('#m-plates-target').value, bar, !kg, unit);
+    };
+    $('#m-plates-target').addEventListener('input', paintPlates);
+    $$('#m-plates .plates-bar').forEach(b => b.addEventListener('click', () => {
+      bar = +b.dataset.bar;
+      $$('#m-plates .plates-bar').forEach(x => x.classList.toggle('on', x === b));
+      paintPlates();
+    }));
+    paintPlates();
+  });
   // ---- vídeo próprio do exercício ----
   const mvBox = $('#m-myvideo'), mvStatus = $('#m-videostatus');
   const paintMyVideo = () => {
