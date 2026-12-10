@@ -7,12 +7,12 @@
    Agora: ativação NUNCA depende de precache, precache é leve
    (só o shell), e HTML/CSS/JS são network-first — versão nova
    entra na próxima abertura, sem depender da aba Conta. */
-const CACHE = 'casal-navy-v111';
+const CACHE = 'casal-navy-v112';
 // Só o shell leve entra no precache; imagens/áudio entram no
 // cache quando forem usados (runtime), sem travar a instalação.
 const ASSETS = [
   '.', 'index.html', 'manifest.json',
-  'css/style.css?v=110', 'css/navytest.css?v=110',
+  'css/style.css?v=112', 'css/navytest.css?v=112',
   'js/plans.js', 'js/history_seed.js', 'js/captcha.js?v=2', 'js/sb.js?v=78', 'js/store.js?v=79', 'js/fechamento-core.js?v=1', 'js/recados-core.js?v=2', 'js/mural-core.js?v=1', 'js/coach-core.js?v=1', 'js/app.js?v=96',
   'js/navy-core.js', 'js/navy-videos.js', 'js/navytest.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',

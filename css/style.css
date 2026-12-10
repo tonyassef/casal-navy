@@ -947,3 +947,76 @@ input:focus,select:focus,textarea:focus{border-color:var(--navy);}
   .postit-text{font-size:14.5px;}
   .postit-react{width:36px;height:36px;font-size:16px;}
 }
+
+/* ===== FRENTE D (v112): OVERFLOW HORIZONTAL — dimensões vêm da
+   tela do aparelho (390px iPhone / 344px Fold fechado), nunca de
+   medida fixa que estoure. Print da Eliza: o campo "Data do
+   treino" vazava pra direita do cartão no iPhone. Causas na raiz:
+   (1) input date/datetime do iOS Safari ignora width:100% sem
+   appearance:none e nasce com largura intrínseca maior que o
+   cartão; (2) filhos flex sem min-width:0 não encolhem abaixo do
+   min-content (select/input empurram a linha); (3) grade 1fr sem
+   minmax(0,…) não encolhe abaixo do input; (4) pílula de descanso
+   do editor com padding fixo 30px + número min-width:118px somava
+   mais que o modal em 344px. Correção fluida (%/vw/clamp), sem
+   esconder conteúdo; overflow-x:clip é só cinto de segurança. */
+html,body{overflow-x:clip;}
+body{overflow-wrap:break-word;}
+img,video,canvas,svg{max-width:100%;}
+input,select,textarea{max-width:100%;min-width:0;}
+select{text-overflow:ellipsis;}
+/* (1) data/hora no iOS: sem appearance, o campo obedece a largura
+   do cartão; min-height mantém o alvo de toque do campo cheio */
+input[type="date"],input[type="datetime-local"],input[type="time"],
+input[type="month"],input[type="week"]{
+  -webkit-appearance:none;appearance:none;display:block;min-height:48px;}
+input[type="date"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value{
+  text-align:center;margin:0;}
+/* arquivo visível (Conta > Restaurar backup): mesmo teto */
+input[type="file"]{font-size:14px;}
+/* (2) linhas flex: quem é texto/campo encolhe, quem é pílula fica */
+.row2>*,.tabs>.tab,.seg>button,.ab-toggle>button,.act-emoji,
+.coach-input>input,.mini-btns>.btn{min-width:0;}
+.topbar{gap:10px;}
+.topbar h2,.day-head h3,.card-head h3,.plan-big-head h3,
+.ex-list-head b,.rec-head h3,.note-head b,.log-item>div,
+.checkin-row>span:first-child,.plan-a-only b,.mute-row>span{
+  min-width:0;}
+.topbar .date,.badge,.hist-toggle,.rec-head .sub,.ex .w,
+.plan-a-only>span,.checkin-row>span:last-child{flex:none;}
+.badge{white-space:nowrap;}
+.kv{gap:10px;}
+.kv>*{min-width:0;overflow-wrap:anywhere;}
+.kv>b{text-align:right;}
+.mbar>span{flex:0 1 92px;min-width:0;}
+.mbar-t{min-width:0;}
+.mbar>b{flex:none;}
+.duel-head span{flex:none;}
+/* (3) grades: coluna encolhe até zero, nunca empurra o cartão */
+.cal-grid{grid-template-columns:repeat(7,minmax(0,1fr));}
+.kpis,.plan-minis,.mural-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+.album-grid,.saved-grid,.rec-grid{
+  grid-template-columns:repeat(3,minmax(0,1fr));}
+.setrow{grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) 34px 34px 44px;}
+.setrow.cols5{grid-template-columns:26px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 32px 32px 40px;}
+.setrow>input{min-width:0;}
+/* (4) pílulas de descanso fluidas: padding e número vêm da tela */
+.restbar{max-width:min(560px,100vw);}
+.rest-korpus{padding:14px clamp(12px,6vw,30px) 8px;}
+#rest-time,.rest-num{min-width:min(118px,32vw);}
+.rest-step{padding:10px clamp(10px,4.5vw,18px);}
+.rest-caps{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.timer-btns,.plates-bars{flex-wrap:wrap;}
+/* balões: piso do conteúdo nunca passa do balão/tela */
+.bubble{min-width:0;}
+.chat-audio{min-width:min(170px,58vw);}
+.chat-envelope{min-width:min(230px,60vw);}
+.chat-win{min-width:min(240px,62vw);}
+.chat-env-txt,.chat-win-title,.chat-win-who{overflow-wrap:anywhere;}
+/* texto longo sem espaço (link/e-mail) quebra, não vaza */
+.note-msg,.saved-txt,.mural-daily-text,.postit-text,
+.chat-text,.sub{overflow-wrap:anywhere;}
+.chip,.mmap-chip,.react-chip{max-width:100%;}
+.fech-phase{text-overflow:ellipsis;}
+.fech-alvo{min-width:0;overflow-wrap:anywhere;}
