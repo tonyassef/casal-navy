@@ -12,35 +12,35 @@
   'use strict';
 
   var MORNING_MESSAGES_PT = [
-    { t: "⚓ Bom dia, shipmates!", b: "Nova missão a bordo: treino de hoje + fechamento PRT. Hooyah!" },
-    { t: "💪 Hooyah! Dia de treino", b: "Disciplina de marinheiro, coração de casal: bora remar juntos." },
-    { t: "🔥 Levanta, tripulação!", b: "O PRT não se passa sozinho — um apoia o outro, série a série." },
+    { t: "⚓ Bom dia, Marines!", b: "Temos uma nova missão a bordo pra hoje: treino + fechamento PRT. Hooyah!" },
+    { t: "💪 Hooyah! Dia de treino", b: "Disciplina de Warrior, coração de casal: bora remar juntos." },
+    { t: "🔥 Levanta, Navy SEALs!", b: "O PRT não se passa sozinho — um apoia o outro, série a série." },
     { t: "🏋️ Treino de hoje a bordo", b: "Plano pronto, âncoras levantadas. É só aparecer e remar." },
-    { t: "⏰ Hora da missão!", b: "Flexão, prancha e corrida te esperam no fechamento. Sem enrolar, shipmate." },
+    { t: "⏰ Hora da missão!", b: "Flexão, prancha e corrida te esperam no fechamento. Sem enrolar, Marine." },
     { t: "🎯 Rumo aos 60 pontos", b: "Cada série de hoje empurra o navio pra meta do PRT." },
     { t: "🚀 Bom dia! Mar calmo não faz marinheiro", b: "Treino feito hoje, orgulho a dois amanhã." },
-    { t: "💥 Sem desculpa, shipmate!", b: "O sofá não passa no PRT. Bora pra academia, juntos." },
+    { t: "💥 Sem desculpa, Sailor!", b: "O sofá não passa no PRT. Bora pra academia, juntos." },
     { t: "🌟 Bravo Zulu antecipado", b: "Quem treina hoje merece o elogio da frota inteira." },
-    { t: "🦁 Espírito de equipe: ON", b: "Um casal, uma tripulação, uma missão: evoluir todo dia." },
+    { t: "🦁 Warriors, espírito de equipe: ON", b: "Um casal, uma tripulação, uma missão: evoluir todo dia." },
     { t: "📈 Um ponto de cada vez", b: "Flexões de hoje viram pontos no dia da prova. Rema!" },
     { t: "⚡ Energia de convés!", b: "Começa o dia com treino feito e o resto vira maré a favor." },
-    { t: "🏆 Marinheiro treina todo dia", b: "Não precisa ser perfeito, precisa estar a bordo. Vai!" },
-    { t: "🌅 Novo dia, nova missão", b: "Âncora levantada: treino + fechamento PRT, lado a lado." },
-    { t: "💎 Disciplina é o leme", b: "Quem segura o rumo todo dia chega no porto dos 60 pontos." },
+    { t: "🏆 Sailor treina todo dia", b: "Não precisa ser perfeito, precisa estar a bordo. Vai!" },
+    { t: "⚓ Anchors Aweigh! Novo dia, nova missão", b: "Âncora levantada: treino + fechamento PRT, lado a lado." },
+    { t: "💎 Semper Fortis: disciplina é o leme", b: "Quem segura o rumo todo dia chega no porto dos 60 pontos." },
     { t: "🔥🔥 Hooyah, casal!", b: "Recorde não quebra sozinho — bora quebrar juntos hoje." }
   ];
   var MORNING_SPECIALS_PT = {
     1: [
       { t: "🗓️ Segunda: içar as velas", b: "Semana nova, missão nova. Quem treina na segunda comanda a frota." },
-      { t: "⚓ Segunda-feira a bordo!", b: "O treino de hoje define o rumo da semana. Hooyah, shipmates!" }
+      { t: "⚓ Segunda-feira a bordo!", b: "O treino de hoje define o rumo da semana. Hooyah, Marines!" }
     ],
     5: [
       { t: "🎉 Sexta: fechar a semana a bordo", b: "Treino feito, consciência limpa, Bravo Zulu pra vocês dois." },
-      { t: "🔥 Sextou, tripulação!", b: "Antes do porto de descanso: missão de hoje cumprida juntos." }
+      { t: "🔥 Sextou, Sailors!", b: "Antes do porto de descanso: missão de hoje cumprida juntos." }
     ]
   };
-  var CHECKIN_PHRASES = ["{name} chegou na academia! Hooyah, shipmate — bora treinar juntos 🔥", "{name} já está a bordo! Âncora levantada, missão de hoje começou ⚓", "{name} entrou no convés! Tripulação completa, hora de remar 💪", "{name} chegou! Um já está na missão — falta você, shipmate 🎯"];
-  var CHECKOUT_PHRASES = ["{name} saiu da academia! Bravo Zulu, missão cumprida 🏆", "{name} encerrou a missão de hoje. Orgulho da tripulação! ⚓", "{name} voltou pro porto. Treino pago, Bravo Zulu! 🌟", "{name} fechou o dia a bordo. Amanhã tem mais, shipmate 🔥"];
+  var CHECKIN_PHRASES = ["{name} chegou na academia! Hooyah, Marine — bora treinar juntos 🔥", "{name} já está a bordo! Âncora levantada, missão de hoje começou ⚓", "{name} entrou no convés! Tripulação completa, hora de remar 💪", "{name} chegou! Um já está na missão — falta você, Sailor 🎯"];
+  var CHECKOUT_PHRASES = ["{name} saiu da academia! Bravo Zulu, missão cumprida 🏆", "{name} encerrou a missão de hoje. Orgulho da tripulação! ⚓", "{name} voltou pro porto. Treino pago, Bravo Zulu! 🌟", "{name} fechou o dia a bordo. Amanhã tem mais, Marine 🔥"];
 
   function hashStr(s) {
     var h = 0; s = String(s || '');
