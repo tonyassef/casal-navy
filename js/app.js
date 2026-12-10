@@ -574,6 +574,7 @@ function platesResultHtml(target, bar, lbs, unit) {
   if (!r) return '';
   return `<div class="plates-result">Cada lado: ${r.perSide.length === 0 ? '—' : r.perSide.map(fmtPlate).join(' + ')} (${unit} por lado)</div>`
     + `<div class="plates-sub">${r.exact ? '✓ Fecha exato!' : `Mais perto possível: ${fmtPlate(r.achieved)} ${unit}`}</div>`;
+}
 
 // banner de recorde VIVO do editor (paridade com o PrBanner do iOS):
 // recorde = maior carga de TRABALHO do histórico, fora o log do dia do
