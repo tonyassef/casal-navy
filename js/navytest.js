@@ -212,17 +212,67 @@ function ntSpeak(text) {
   } catch (e) {}
 }
 
+/* ================= PÍLULA KORPUS DOS TIMERS (COD-05) =================
+   Mesma anatomia da pílula de descanso (COD-03): rótulo em cima,
+   ação / número grande / ação no meio, botão largo embaixo e trilho
+   de progresso na borda inferior — nas cores marinho/dourado da Navy.
+   Textos e estados: navy-design-spec.json. A matemática continua no
+   NavyCore (Date.now() contra o instante salvo). */
+function ntFmtClock(sec) {
+  sec = Math.max(0, Math.round(sec));
+  return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+}
+function ntSideBtn(id, text, opts) {
+  opts = opts || {};
+  return '<button type="button" class="nt-pill-side' + (opts.cls ? ' ' + opts.cls : '') + '"' +
+    (id ? ' id="' + id + '"' : '') + (opts.delta ? ' data-delta="' + opts.delta + '"' : '') +
+    (opts.title ? ' title="' + esc(opts.title) + '"' : '') +
+    (opts.disabled ? ' disabled' : '') + '>' + text + '</button>';
+}
+function ntSideTag(text, cls) {
+  return '<span class="nt-pill-side nt-pill-tag' + (cls ? ' ' + cls : '') + '">' + text + '</span>';
+}
+function ntWideBtn(id, text, opts) {
+  opts = opts || {};
+  return '<button type="button" class="nt-pill-wide' + (opts.cls ? ' ' + opts.cls : '') + '"' +
+    (id ? ' id="' + id + '"' : '') + (opts.disabled ? ' disabled' : '') + '>' + text + '</button>';
+}
+function ntStepBtns() {
+  return {
+    left: ntSideBtn(null, '−10', { cls: 'nt-pill-step', delta: -10, title: 'Tirar 10 segundos' }),
+    right: ntSideBtn(null, '+10', { cls: 'nt-pill-step', delta: 10, title: 'Adicionar 10 segundos' }),
+  };
+}
+function ntPill(o) {
+  const frac = o.progress == null ? null : Math.min(1, Math.max(0, o.progress));
+  return '<div class="nt-pill' + (o.locked ? ' locked' : '') + '" role="timer" aria-label="' + esc(o.label) + '">' +
+    '<div class="nt-pill-caps">⏱ ' + esc(o.label) + '</div>' +
+    (o.sub ? '<div class="nt-pill-sub">' + o.sub + '</div>' : '') +
+    '<div class="nt-pill-row">' + (o.left || ntSideTag('')) +
+    '<span class="nt-pill-num" id="nt-timer-num">' + o.time + '</span>' +
+    (o.right || ntSideTag('')) + '</div>' +
+    (o.wide || '') +
+    (frac == null ? '' : '<div class="nt-pill-track"><div id="nt-pill-fg" style="width:' + (frac * 100) + '%"></div></div>') +
+    '</div>';
+}
+function ntSetPillProgress(frac) {
+  const fg = document.getElementById('nt-pill-fg');
+  if (fg) fg.style.width = (Math.min(1, Math.max(0, frac)) * 100) + '%';
+}
+
 /* ================= PRT (diagnóstico / simulado) ================= */
 function ntStartPrt(kind) {
   ntBeep(660, 80); // destrava o áudio no gesto
-  NT.active = { mode: 'prt', kind, step: 'pushups', startTs: Date.now(), valid: 0, invalid: 0, repSecs: [], restSkipped: false, lastMark: -1, laps: [] };
+  NT.active = { mode: 'prt', kind, step: 'pushups', startTs: Date.now(), valid: 0, invalid: 0, repSecs: [], countActions: [], corrections: 0, restSkipped: false, lastMark: -1, laps: [] };
   NT.view = 'prt'; ntSaveLocal(); renderNavy();
 }
 function ntPrtSteps(activeStep) {
   const steps = [['pushups', 'Flexão'], ['rest5', 'Descanso'], ['plank', 'Prancha'], ['rest10', 'Descanso'], ['run', 'Corrida']];
-  const idx = steps.findIndex(s => s[0] === activeStep);
+  const found = steps.findIndex(s => s[0] === activeStep);
+  const idx = found === -1 ? steps.length : found; // resultado: tudo feito
   return '<div class="nt-steps">' + steps.map((s, i) =>
-    '<div class="nt-step' + (i === idx ? ' now' : (i < idx ? ' done' : '')) + '">' + s[1] + '</div>').join('') + '</div>';
+    '<div class="nt-step' + (i === idx ? ' now' : (i < idx ? ' done' : ' locked')) + '">' +
+    (i > idx ? '🔒 ' : '') + s[1] + '</div>').join('') + '</div>';
 }
 function renderNavyPrt() {
   const el = $('#navy-content');
@@ -231,32 +281,72 @@ function renderNavyPrt() {
   let html = '<div class="nt-body">' + ntPrtSteps(a.step) +
     '<p class="nt-muted">' + (a.kind === 'diagnostic' ? 'Diagnóstico PRT' : 'PRT Simulado') + ' — ordem oficial, sem pausar o relógio.</p>';
   if (a.step === 'pushups') {
-    html += '<div class="nt-card"><h3>Prova 1 de 3 — Flexão (2 min)</h3>' +
-      '<div class="nt-timer"><span id="nt-timer-num">2:00</span><small>RESTANTES · parceiro conta no celular dela</small></div>' +
-      '<div class="nt-count">' + a.valid + ' <small style="font-size:16px;color:#9db8d6">válidas</small></div>' +
-      '<div class="nt-row"><button class="nt-btn gold" id="nt-pu-ok">+1 válida</button>' +
-      '<button class="nt-btn ghost" id="nt-pu-bad">Não valeu (' + a.invalid + ')</button></div>' +
+    const left120 = NavyCore.remainingSec(a.startTs, Date.now(), 120);
+    const puMarks = [[11, 45], [13, 50], [17, 60]].map(m =>
+      '<span class="nt-chip' + (a.valid >= m[0] ? ' done' : '') + '">' + m[0] + ' = ' + m[1] + ' pts</span>').join('');
+    html += '<div class="nt-card"><h3>Prova 1 de 3 • Flexões</h3>' +
+      ntPill({
+        label: 'Flexões — 2 min', sub: 'Só as válidas contam',
+        time: ntFmtClock(left120), progress: left120 / 120,
+        left: ntSideBtn('nt-pu-bad', 'Não valeu (' + a.invalid + ')'),
+        right: ntSideBtn('nt-pu-ok', '+1 válida', { cls: 'gold' }),
+        wide: ntWideBtn('nt-pu-end', 'Encerrar prova', { cls: 'ghost' }),
+      }) +
+      '<div class="nt-count">Válidas: ' + a.valid + '</div>' +
+      '<div class="nt-chips" style="justify-content:center">' + puMarks + '</div>' +
+      '<p class="nt-muted" style="text-align:center">' +
+      (a.valid >= 17 ? 'Meta atingida' : 'Faltam ' + (17 - a.valid) + ' reps para 60 pts') + '</p>' +
+      '<button class="nt-btn ghost" id="nt-pu-undo"' + ((a.countActions || []).length ? '' : ' disabled') + '>Desfazer</button>' +
       '<p class="nt-muted">Descanso só em cima, corpo reto. Joelho no chão, mão fora do chão ou descida curta = não vale.</p></div>';
   } else if (a.step === 'rest5' || a.step === 'rest10') {
     const total = a.step === 'rest5' ? 300 : 600;
+    const nextName = a.step === 'rest5' ? 'Prancha' : 'Corrida';
+    const leftRest = NavyCore.remainingSec(a.startTs, Date.now(), total);
     html += '<div class="nt-card"><h3>Descanso oficial — ' + Math.round(total / 60) + ' min</h3>' +
-      '<div class="nt-timer"><span id="nt-timer-num">' + NavyCore.fmtTime(total) + '</span><small>ATÉ A PRÓXIMA PROVA</small></div>' +
-      '<button class="nt-btn gold" id="nt-rest-go">Começar ' + (a.step === 'rest5' ? 'a prancha' : 'a corrida') + ' agora</button>' +
-      '<p class="nt-muted">Pular o descanso faz o teste deixar de contar como oficial.</p></div>';
+      ntPill({
+        label: 'Descanso ' + Math.round(total / 60) + ' min', sub: 'Descanso 5–15 min',
+        time: ntFmtClock(leftRest), progress: leftRest / total, locked: leftRest > 0,
+        left: ntSideTag('🔒'),
+        right: ntSideTag(nextName),
+        wide: ntWideBtn('nt-rest-go',
+          leftRest > 0 ? '🔒 ' + nextName + ' libera em ' + NavyCore.fmtTime(leftRest)
+                       : 'Começar ' + (a.step === 'rest5' ? 'a prancha' : 'a corrida') + ' agora',
+          { cls: leftRest > 0 ? 'locked' : '' }),
+      }) +
+      '<p class="nt-muted">A próxima prova fica travada até o descanso cumprir — o descanso mínimo oficial é de 5 min.</p></div>';
   } else if (a.step === 'plank') {
     const marks = NavyCore.PLANK_VOICE_MARKS.map(m =>
       '<div class="nt-mark" data-mark="' + m.sec + '"><span>' + NavyCore.fmtTime(m.sec) + '</span><span>' + m.pts + ' pts</span></div>').join('');
-    html += '<div class="nt-card"><h3>Prova 2 de 3 — Prancha de antebraço</h3>' +
-      '<div class="nt-timer"><span id="nt-timer-num">0:00</span><small>A VOZ AVISA CADA MARCO — ELA NÃO OLHA A TELA</small></div>' +
+    const corr = a.corrections || 0;
+    const elapsedPlank = NavyCore.elapsedSec(a.startTs, Date.now());
+    html += '<div class="nt-card"><h3>Prova 2 de 3 • Prancha</h3>' +
+      ntPill({
+        label: 'Prancha de antebraço', sub: 'Sustente a posição',
+        time: ntFmtClock(elapsedPlank), progress: elapsedPlank / 86,
+        left: ntSideTag('Correções<br>' + corr + '/3', corr >= 2 ? 'warn' : ''),
+        right: ntSideTag('Meta<br>1:26 · 60 pts'),
+        wide: ntWideBtn('nt-plank-correction', 'Registrar correção'),
+      }) +
+      '<div class="nt-corrections' + (corr >= 2 ? ' warn' : '') + '">Correções de postura: <b>' + corr + '/3</b>' +
+      (corr === 2 ? '<br>Última correção. Na próxima a prova acaba.' : '') + '</div>' +
       '<div class="nt-marks">' + marks + '</div>' +
-      '<button class="nt-btn gold" id="nt-plank-stop">Parar</button>' +
-      '<p class="nt-muted">Para quando o joelho tocar, o quadril sair da linha ou os antebraços saírem do chão.</p></div>';
+      '<button class="nt-btn ghost" id="nt-plank-stop">Encerrar prova</button>' +
+      '<p class="nt-muted">A voz avisa cada marco — ela não olha a tela. Para quando o joelho tocar, o quadril sair da linha ou os antebraços saírem do chão.</p></div>';
   } else if (a.step === 'run') {
-    html += '<div class="nt-card"><h3>Prova 3 de 3 — Corrida 1,5 milha</h3>' +
-      '<div class="nt-timer"><span id="nt-timer-num">0:00</span><small>6 VOLTAS DE 400 M + 14 M</small></div>' +
+    const lapNow = Math.min(6, a.laps.length + 1);
+    const elapsedRun = NavyCore.elapsedSec(a.startTs, Date.now());
+    html += '<div class="nt-card"><h3>Prova 3 de 3 • Corrida</h3>' +
+      ntPill({
+        label: 'Corrida 1,5 milha', sub: 'Volta ' + lapNow + ' de 6',
+        time: ntFmtClock(elapsedRun), progress: elapsedRun / 930,
+        left: ntSideBtn('nt-run-undo', 'Desfazer volta', { disabled: a.laps.length === 0 }),
+        right: ntSideBtn('nt-run-lap',
+          a.laps.length >= 6 ? '6 voltas ✓' : 'Completei a ' + lapNow + 'ª volta',
+          { disabled: a.laps.length >= 6 }),
+        wide: ntWideBtn('nt-run-finish', 'Cheguei'),
+      }) +
+      '<p class="nt-muted" style="text-align:center">6 voltas de 400 m + 14 m</p>' +
       '<div class="nt-chips">' + a.laps.map((s, i) => '<span class="nt-chip done">Volta ' + (i + 1) + ' · ' + NavyCore.fmtTime(s) + '</span>').join('') + '</div>' +
-      '<button class="nt-btn" id="nt-run-lap">⏱ Volta (' + a.laps.length + '/6)</button>' +
-      '<button class="nt-btn gold" id="nt-run-finish">Chegou!</button>' +
       '<div class="nt-row"><input type="number" id="nt-run-min" class="nt-input" placeholder="min" min="0">' +
       '<input type="number" id="nt-run-sec" class="nt-input" placeholder="seg" min="0" max="59"></div>' +
       '<button class="nt-btn ghost" id="nt-run-manual">Usar tempo manual</button></div>';
@@ -278,21 +368,53 @@ function renderNavyPrt() {
   el.innerHTML = html;
   const q = (id) => document.getElementById(id);
   if (q('nt-pu-ok')) q('nt-pu-ok').addEventListener('click', () => {
-    a.valid++; a.repSecs.push(NavyCore.elapsedSec(a.startTs, Date.now())); ntSaveLocal(); renderNavy();
+    a.valid++; a.repSecs.push(NavyCore.elapsedSec(a.startTs, Date.now()));
+    (a.countActions = a.countActions || []).push('valid'); ntSaveLocal(); renderNavy();
   });
-  if (q('nt-pu-bad')) q('nt-pu-bad').addEventListener('click', () => { a.invalid++; ntSaveLocal(); renderNavy(); });
+  if (q('nt-pu-bad')) q('nt-pu-bad').addEventListener('click', () => {
+    a.invalid++; (a.countActions = a.countActions || []).push('invalid'); ntSaveLocal(); renderNavy();
+  });
+  if (q('nt-pu-undo')) q('nt-pu-undo').addEventListener('click', () => {
+    const last = (a.countActions || []).pop();
+    if (last === 'valid' && a.valid > 0) { a.valid--; a.repSecs.pop(); }
+    if (last === 'invalid' && a.invalid > 0) a.invalid--;
+    ntSaveLocal(); renderNavy();
+  });
+  if (q('nt-pu-end')) q('nt-pu-end').addEventListener('click', () => {
+    a.step = 'rest5'; a.startTs = Date.now(); ntSaveLocal(); renderNavy();
+  });
   if (q('nt-rest-go')) q('nt-rest-go').addEventListener('click', () => {
     const total = a.step === 'rest5' ? 300 : 600;
-    if (NavyCore.remainingSec(a.startTs, Date.now(), total) > 0) a.restSkipped = true;
+    const left = NavyCore.remainingSec(a.startTs, Date.now(), total);
+    if (left > 0) { // travada pelo descanso: tocar não é mudo
+      toast('Libera em ' + NavyCore.fmtTime(left) + '. O descanso mínimo oficial é de 5 min.');
+      return;
+    }
     a.step = a.step === 'rest5' ? 'plank' : 'run'; a.startTs = Date.now(); a.lastMark = -1;
     ntSaveLocal(); renderNavy();
   });
-  if (q('nt-plank-stop')) q('nt-plank-stop').addEventListener('click', () => {
+  const stopPlank = () => {
     a.plankSec = NavyCore.elapsedSec(a.startTs, Date.now());
     a.step = 'rest10'; a.startTs = Date.now(); ntSaveLocal(); renderNavy();
+  };
+  if (q('nt-plank-stop')) q('nt-plank-stop').addEventListener('click', stopPlank);
+  if (q('nt-plank-correction')) q('nt-plank-correction').addEventListener('click', () => {
+    a.corrections = (a.corrections || 0) + 1;
+    if (a.corrections >= 3) { // 3ª correção: a prova acaba e esse tempo é o oficial
+      ntBeep(1320, 300);
+      toast('Terceira correção: a prova acaba no mesmo instante e esse tempo é o oficial.');
+      stopPlank();
+      return;
+    }
+    ntSaveLocal();
+    if (a.corrections === 2) ntSpeak('Última correção. Na próxima a prova acaba.');
+    renderNavy();
   });
   if (q('nt-run-lap')) q('nt-run-lap').addEventListener('click', () => {
     if (a.laps.length < 6) { a.laps.push(NavyCore.elapsedSec(a.startTs, Date.now())); ntSaveLocal(); renderNavy(); }
+  });
+  if (q('nt-run-undo')) q('nt-run-undo').addEventListener('click', () => {
+    if (a.laps.length) { a.laps.pop(); ntSaveLocal(); renderNavy(); }
   });
   const finishRun = (sec) => { a.runSec = sec; a.step = 'result'; ntSaveLocal(); renderNavy(); };
   if (q('nt-run-finish')) q('nt-run-finish').addEventListener('click', () =>
@@ -349,14 +471,14 @@ function ntStartTodaySession() {
     phases.push({ type: 'longrun', target: (kind === 'recovery' ? 18 : p.longRunMin) * 60, label: kind === 'recovery' ? 'Recovery leve' : 'Corrida leve longa' });
   }
   phases.push({ type: 'feedback', label: 'Fechamento' });
-  NT.active = { mode: 'session', kind, week, phases, idx: 0, phaseStartTs: Date.now(), done: [], running: false, baseTestId: base.id, presc: p };
+  NT.active = { mode: 'session', kind, week, phases, idx: 0, phaseStartTs: Date.now(), phaseAdjustSec: 0, done: [], running: false, baseTestId: base.id, presc: p };
   NT.view = 'session'; ntSaveLocal(); renderNavy();
 }
 function ntPhase() { return NT.active.phases[NT.active.idx]; }
 function ntAdvancePhase(record) {
   const a = NT.active;
   if (record !== undefined) a.done.push(record);
-  a.idx++; a.phaseStartTs = Date.now(); a.running = false;
+  a.idx++; a.phaseStartTs = Date.now(); a.phaseAdjustSec = 0; a.running = false;
   if (a.idx >= a.phases.length) { ntFinishSession(); return; }
   ntSaveLocal(); renderNavy();
 }
@@ -371,27 +493,56 @@ function renderNavySession() {
       '<button class="nt-btn gold" id="nt-s-done">Fiz as ' + ph.target + '</button>' +
       '<button class="nt-btn ghost" id="nt-s-less">Fiz menos</button><div id="nt-less-row"></div></div>';
   } else if (ph.type === 'twomin') {
+    const total2 = 120 + (a.phaseAdjustSec || 0);
+    const left2 = NavyCore.remainingSec(a.phaseStartTs, Date.now(), total2);
+    const st2 = ntStepBtns();
     html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
-      '<div class="nt-timer"><span id="nt-timer-num">2:00</span><small>SOME ~' + ph.target + ' REPS EM SÉRIES DE 2–4, DESCANSANDO EM CIMA</small></div>' +
-      '<div class="nt-count"><span id="nt-two-count">0</span> <small style="font-size:16px;color:#9db8d6">reps</small></div>' +
-      '<button class="nt-btn" id="nt-two-add">+1 rep</button>' +
-      '<button class="nt-btn gold" id="nt-s-done">Encerrar o bloco</button></div>';
+      ntPill({
+        label: 'Bloco de 2 min', sub: 'Some ~' + ph.target + ' reps em séries de 2–4, descansando em cima',
+        time: ntFmtClock(left2), progress: left2 / total2, left: st2.left, right: st2.right,
+        wide: ntWideBtn('nt-s-done', 'Encerrar o bloco'),
+      }) +
+      '<div class="nt-count"><span id="nt-two-count">' + (a.twoCount || 0) + '</span> <small style="font-size:16px;color:#9db8d6">reps</small></div>' +
+      '<button class="nt-btn" id="nt-two-add">+1 rep</button></div>';
   } else if (ph.type === 'plank') {
+    const ePlank = NavyCore.elapsedSec(a.phaseStartTs, Date.now());
+    const stP = ntStepBtns();
     html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
-      '<div class="nt-timer"><span id="nt-timer-num">0:00</span><small>META ' + NavyCore.fmtTime(ph.target) + ' · ANTEBRAÇO NO CHÃO</small></div>' +
-      '<button class="nt-btn gold" id="nt-s-done">Encerrar</button></div>';
+      ntPill({
+        label: 'Prancha', sub: 'Segure até zerar · meta ' + NavyCore.fmtTime(ph.target),
+        time: ntFmtClock(Math.max(0, ph.target - ePlank)), progress: 1 - ePlank / ph.target,
+        left: stP.left, right: stP.right,
+        wide: ntWideBtn('nt-s-done', 'Soltei antes', { cls: 'ghost' }),
+      }) + '</div>';
   } else if (ph.type === 'rest') {
+    const totalR = ph.sec + (a.phaseAdjustSec || 0);
+    const leftR = NavyCore.remainingSec(a.phaseStartTs, Date.now(), totalR);
+    const stR = ntStepBtns();
     html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
-      '<div class="nt-timer"><span id="nt-timer-num">' + NavyCore.fmtTime(ph.sec) + '</span><small>DESCANSO</small></div>' +
-      '<button class="nt-btn gold" id="nt-s-done">Pular descanso</button></div>';
+      ntPill({
+        label: 'Descanso', sub: 'Próximo round em ' + leftR + ' s',
+        time: ntFmtClock(leftR), progress: leftR / totalR, left: stR.left, right: stR.right,
+        wide: ntWideBtn('nt-s-done', 'Pular descanso'),
+      }) + '</div>';
   } else if (ph.type === 'tiro') {
+    const eTiro = a.running ? NavyCore.elapsedSec(a.phaseStartTs, Date.now()) : 0;
     html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
-      '<div class="nt-timer"><span id="nt-timer-num">0:00</span><small>RITMO ALVO ' + NavyCore.fmtTime(ph.target) + '</small></div>' +
-      '<button class="nt-btn gold" id="nt-tiro-toggle">' + (a.running ? 'Parar o tiro' : 'Começar o tiro') + '</button></div>';
+      ntPill({
+        label: 'Tiro de 800 m', sub: 'Alvo ' + NavyCore.fmtTime(ph.target),
+        time: ntFmtClock(eTiro), progress: eTiro / ph.target,
+        left: ntSideTag('800 m'), right: ntSideTag('Alvo<br>' + NavyCore.fmtTime(ph.target)),
+        wide: ntWideBtn('nt-tiro-toggle', a.running ? 'Cheguei' : 'Começar o tiro'),
+      }) + '</div>';
   } else if (ph.type === 'longrun') {
+    const eLong = NavyCore.elapsedSec(a.phaseStartTs, Date.now());
+    const stL = ntStepBtns();
     html += '<div class="nt-card"><h3>' + ph.label + '</h3>' +
-      '<div class="nt-timer"><span id="nt-timer-num">0:00</span><small>META ' + NavyCore.fmtTime(ph.target) + ' · RITMO CONFORTÁVEL</small></div>' +
-      '<button class="nt-btn gold" id="nt-s-done">Encerrar</button></div>';
+      ntPill({
+        label: ph.label, sub: 'Dá para conversar? O ritmo está certo. · meta ' + NavyCore.fmtTime(ph.target),
+        time: ntFmtClock(Math.max(0, ph.target - eLong)), progress: 1 - eLong / ph.target,
+        left: stL.left, right: stL.right,
+        wide: ntWideBtn('nt-s-done', 'Parar aqui', { cls: 'ghost' }),
+      }) + '</div>';
   } else if (ph.type === 'feedback') {
     html += '<div class="nt-card"><h3>Como foi?</h3>' +
       '<p class="nt-muted">Esforço (1–10)</p><div class="nt-chips" id="nt-effort">' +
@@ -403,6 +554,16 @@ function renderNavySession() {
   html += '<button class="nt-btn ghost" id="nt-s-cancel">Cancelar a sessão</button></div>';
   el.innerHTML = html;
   const q = (id) => document.getElementById(id);
+  $$('.nt-pill-step').forEach(b => b.addEventListener('click', () => {
+    const delta = +b.dataset.delta;
+    if (ph.type === 'rest' || ph.type === 'twomin') {
+      const base = ph.type === 'rest' ? ph.sec : 120;
+      a.phaseAdjustSec = Math.max(10 - base, (a.phaseAdjustSec || 0) + delta);
+    } else if (ph.type === 'plank' || ph.type === 'longrun') {
+      ph.target = Math.max(10, ph.target + delta);
+    }
+    ntSaveLocal(); renderNavy();
+  }));
   if (q('nt-s-done')) q('nt-s-done').addEventListener('click', () => {
     if (ph.type === 'push') ntAdvancePhase({ type: 'push', target: ph.target, done: ph.target });
     else if (ph.type === 'twomin') ntAdvancePhase({ type: 'twomin', target: ph.target, done: a.twoCount || 0 });
@@ -477,39 +638,50 @@ function ntTick() {
   if (a.mode === 'prt') {
     if (a.step === 'pushups') {
       const r = NavyCore.remainingSec(a.startTs, now, 120);
-      num.textContent = NavyCore.fmtTime(r);
+      num.textContent = ntFmtClock(r); ntSetPillProgress(r / 120);
       if (r <= 10 && r > 0 && a.lastBeep !== r) { a.lastBeep = r; ntBeep(990, 90); }
       if (r <= 0) { ntBeep(1320, 300); a.step = 'rest5'; a.startTs = now; ntSaveLocal(); renderNavy(); }
     } else if (a.step === 'rest5' || a.step === 'rest10') {
       const total = a.step === 'rest5' ? 300 : 600;
       const r = NavyCore.remainingSec(a.startTs, now, total);
-      num.textContent = NavyCore.fmtTime(r);
-      if (r <= 0) { ntBeep(1320, 300); ntSpeak(a.step === 'rest5' ? 'Prancha' : 'Corrida'); const q = document.getElementById('nt-rest-go'); if (q) q.click(); }
+      num.textContent = ntFmtClock(r); ntSetPillProgress(r / total);
+      const go = document.getElementById('nt-rest-go');
+      if (go && r > 0) {
+        go.textContent = '🔒 ' + (a.step === 'rest5' ? 'Prancha' : 'Corrida') + ' libera em ' + NavyCore.fmtTime(r);
+      }
+      if (r <= 0) {
+        ntBeep(1320, 300); ntSpeak(a.step === 'rest5' ? 'Prancha' : 'Corrida');
+        if (go) { go.classList.remove('locked'); go.click(); }
+      }
     } else if (a.step === 'plank') {
       const e = NavyCore.elapsedSec(a.startTs, now);
-      num.textContent = NavyCore.fmtTime(e);
+      num.textContent = ntFmtClock(e); ntSetPillProgress(e / 86);
       NavyCore.PLANK_VOICE_MARKS.forEach((m, i) => {
         const markEl = document.querySelector('[data-mark="' + m.sec + '"]');
         if (markEl && e >= m.sec) markEl.classList.add('hit');
         if (e >= m.sec && a.lastMark < i) { a.lastMark = i; ntSpeak(m.pts + ' pontos'); ntBeep(1180, 120); }
       });
     } else if (a.step === 'run') {
-      num.textContent = NavyCore.fmtTime(NavyCore.elapsedSec(a.startTs, now));
+      const e = NavyCore.elapsedSec(a.startTs, now);
+      num.textContent = ntFmtClock(e); ntSetPillProgress(e / 930);
     }
   } else if (a.mode === 'session') {
     const ph = ntPhase(); if (!ph) return;
     if (ph.type === 'rest') {
-      const r = NavyCore.remainingSec(a.phaseStartTs, now, ph.sec);
-      num.textContent = NavyCore.fmtTime(r);
+      const total = ph.sec + (a.phaseAdjustSec || 0);
+      const r = NavyCore.remainingSec(a.phaseStartTs, now, total);
+      num.textContent = ntFmtClock(r); ntSetPillProgress(r / total);
       if (r <= 0) { ntBeep(1320, 250); ntAdvancePhase({ type: 'rest', sec: ph.sec }); }
     } else if (ph.type === 'plank' || ph.type === 'longrun' || ph.type === 'twomin') {
-      const total = ph.type === 'twomin' ? 120 : null;
+      const total = ph.type === 'twomin' ? 120 + (a.phaseAdjustSec || 0) : ph.target;
       const e = NavyCore.elapsedSec(a.phaseStartTs, now);
-      num.textContent = NavyCore.fmtTime(total ? Math.max(0, total - e) : e);
+      num.textContent = ntFmtClock(Math.max(0, total - e));
+      ntSetPillProgress(1 - e / total);
       if (ph.type === 'plank' && e >= ph.target) { ntBeep(1320, 250); ntSpeak('Tempo'); ntAdvancePhase({ type: 'plank', target: ph.target, done: ph.target }); }
-      if (ph.type === 'twomin' && e >= 120) { ntBeep(1320, 250); const b = document.getElementById('nt-s-done'); if (b) b.click(); }
+      if (ph.type === 'twomin' && e >= total) { ntBeep(1320, 250); const b = document.getElementById('nt-s-done'); if (b) b.click(); }
     } else if (ph.type === 'tiro' && a.running) {
-      num.textContent = NavyCore.fmtTime(NavyCore.elapsedSec(a.phaseStartTs, now));
+      const e = NavyCore.elapsedSec(a.phaseStartTs, now);
+      num.textContent = ntFmtClock(e); ntSetPillProgress(e / ph.target);
     }
   }
 }
