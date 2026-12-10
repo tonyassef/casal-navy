@@ -46,34 +46,56 @@ window.KorpusCaptcha = (() => {
     return apiPromise;
   }
 
-  // Abre o desafio numa caixa modal simples e resolve o token.
-  // Qualquer falha (rede, expirou, fechou, 60s) resolve null.
+  // Token sob demanda, DISCRETO (v113): appearance
+  // 'interaction-only' — o widget fica invisível e só aparece se
+  // a Cloudflare exigir interação; execution 'execute' roda só
+  // quando um fluxo de Auth pede. NUNCA modal/overlay sobre o app
+  // (o print de 10/12: "Verifying..." escurecendo a Hoje). Se
+  // precisar interagir, o widget nasce DENTRO do formulário de
+  // login visível; fora dele (convite na Conta), numa caixinha
+  // fixa no rodapé, sem fundo escuro e sem travar a tela.
+  // Qualquer falha (rede, expirou, 60s) resolve null.
+  function slot() {
+    const form = document.querySelector('#screen-auth:not(.hidden) .auth-form:not(.hidden)');
+    const el = document.createElement('div');
+    el.className = 'captcha-slot';
+    if (form) {
+      el.style.cssText = 'display:flex;justify-content:center;min-height:0';
+      const btn = form.querySelector('button');
+      form.insertBefore(el, btn || null);
+    } else {
+      el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);' +
+        'bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:9999;' +
+        'display:flex;justify-content:center;pointer-events:auto';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
   async function token() {
     if (!enabled()) return null;
     try {
       const ts = await loadApi();
       return await new Promise((resolve) => {
-        const box = document.createElement('div');
-        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:99999';
-        const inner = document.createElement('div');
-        box.appendChild(inner);
-        document.body.appendChild(box);
+        const el = slot();
         let done = false;
         const finish = (v) => {
           if (done) return;
           done = true;
-          try { box.remove(); } catch (e) { /* já removida */ }
+          try { el.remove(); } catch (e) { /* já removida */ }
           resolve(v);
         };
-        ts.render(inner, {
+        const id = ts.render(el, {
           sitekey: SITE_KEY,
-          theme: 'dark',
+          theme: 'light',
+          appearance: 'interaction-only',
+          execution: 'execute',
           callback: (t) => finish(t),
           'error-callback': () => finish(null),
           'expired-callback': () => finish(null),
           'timeout-callback': () => finish(null),
         });
-        box.addEventListener('click', (e) => { if (e.target === box) finish(null); });
+        try { ts.execute(id); } catch (e) { finish(null); }
         setTimeout(() => finish(null), 60000);
       });
     } catch (e) { return null; }
