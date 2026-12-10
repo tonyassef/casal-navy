@@ -6,7 +6,7 @@ const pills = css.match(/\.rec-pills\{[^}]*\}/)[0];
 assert.ok(!/rgba\(234,245,253/.test(pills), 'fundo translúcido voltou');
 assert.match(pills, /background:linear-gradient\(180deg,var\(--navy\),#081f3d\)/);
 assert.match(pills, /border-bottom:1\.5px solid #061c33/);
-assert.match(pills, /top:51px/, 'fresta entre topbar e pílulas');
+assert.match(pills, /top:61px/, 'fresta entre topbar e pílulas');
 const pill = css.match(/\.rec-pill\{[^}]*\}/)[0];
 assert.match(pill, /color:var\(--gold-l\)/);
 const active = css.match(/\.rec-pill\.active\{[^}]*\}/)[0];
