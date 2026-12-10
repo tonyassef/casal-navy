@@ -538,6 +538,51 @@ function syncWeightFromRows(st) {
   const w2s = (st.setRows || []).map(rw => (rw.w2 || '').trim()).filter(Boolean);
   if (w2s.length) st.partnerWeight = w2s.every(w => w === w2s[0]) ? w2s[0] : w2s.join('/');
 }
+
+// banner de recorde VIVO do editor (paridade com o PrBanner do iOS):
+// recorde = maior carga de TRABALHO do histórico, fora o log do dia do
+// rascunho (série feita, sem aquecimento/drop; importado/seed fora)
+function histMaxLoadWeb(nm) {
+  const k = normName(nm); if (!k) return null;
+  const draftDate = (S.draft && S.draft.logDate) || S.todayDate;
+  let best = null;
+  const consider = w => { if (w != null && (best == null || w > best)) best = w; };
+  (S.logs || []).forEach(l => {
+    if (l.log_date === draftDate) return;
+    (l.entries || []).forEach(e => {
+      if (e.kind || e.seeded) return;
+      const side = (name, pick, fallback) => {
+        if (!name || normName(name) !== k) return;
+        const rows = e.setRows || [];
+        if (rows.length) {
+          let saw = false;
+          rows.forEach(rw => {
+            const raw = pick(rw) || '';
+            if (String(raw).trim() !== '') saw = true;
+            if (!rw.done || rw.warm === true || rw.drop === true) return;
+            consider(maxLoad(raw));
+          });
+          if (saw) return;
+        }
+        consider(maxLoad(fallback));
+      };
+      side(e.name, rw => rw.w, e.weight);
+      if (e.partnerName) side(e.partnerName, rw => rw.w2, e.partnerWeight);
+    });
+  });
+  return best;
+}
+// melhor carga de trabalho atual do editor (aquecimento/drop fora;
+// não precisa estar marcada — é ao vivo, enquanto digita)
+function curBestWeb(st, partnerSide) {
+  let best = null;
+  (st.setRows || []).forEach(rw => {
+    if (rw.warm === true || rw.drop === true) return;
+    const w = maxLoad(partnerSide ? rw.w2 : rw.w);
+    if (w != null && (best == null || w > best)) best = w;
+  });
+  return best;
+}
 function openExercise(i) {
   ensureDraft();
   // marca o início do treino (pra calcular a duração no "treino pago")
@@ -560,6 +605,8 @@ function openExercise(i) {
   }
   const name = st.variant === 'B' && ex.nameB ? ex.nameB : ex.nameA;
   const partner = ssPartner(st.technique || ex.technique);
+  const histMain = histMaxLoadWeb(name);
+  const histPartner = partner ? histMaxLoadWeb(partner) : null;
   const nSets = Math.max(1, parseInt(st.sets || ex.sets || '3', 10) || 3);
   // Tabela por série: peso e reps individuais. Na primeira abertura, preenche com as
   // séries do último treino (se houver) ou com o peso/reps do plano.
@@ -613,6 +660,7 @@ function openExercise(i) {
     <div class="ss-head">1 — ${esc(name)}</div>
     <div class="ss-head">2 — ${esc(partner)} <small>(super-set)</small></div>
     <label class="lbl">Séries — peso e reps por série</label>
+    <div id="m-prbanner"></div>
     ${rowsHtml}` : `
     <div class="row2">
       <div><label class="lbl">Séries</label><input id="m-sets" value="${esc(st.sets || ex.sets || '')}"></div>
@@ -620,6 +668,7 @@ function openExercise(i) {
     </div>
     <div><label class="lbl">Técnica</label><input id="m-tech" value="${esc(st.technique || ex.technique || '')}"></div>
     <label class="lbl">Séries — peso e reps por série</label>
+    <div id="m-prbanner"></div>
     ${rowsHtml}`;
 
   openModal(`
@@ -672,6 +721,22 @@ function openExercise(i) {
     syncWeightFromRows(st);
     if (partner) st.partnerReps = st.reps;
   };
+
+  // banner de recorde ao vivo (mesma regra e textos do iOS):
+  // bateu -> faixa dourada 🔥; senão, linha calma 🏆 com o recorde
+  const paintPrBanner = () => {
+    const box = $('#m-prbanner'); if (!box) return;
+    const side = (label, hist, cur) => {
+      if (hist == null) return '';
+      if (cur != null && cur > hist)
+        return `<div class="pr-hot">🔥 ${label ? esc(label) + ' — ' : ''}Você está batendo seu recorde: ${cur} lbs (era ${hist} lbs)!</div>`;
+      return `<div class="pr-calm">🏆 ${label ? esc(label) + ': ' : ''}Seu recorde: ${hist} lbs — bata ele! 💪</div>`;
+    };
+    const html = side(partner ? name : '', histMain, curBestWeb(st, false))
+      + (partner ? side(partner, histPartner, curBestWeb(st, true)) : '');
+    box.innerHTML = html ? `<div class="pr-wrap">${html}</div>` : '';
+  };
+  paintPrBanner();
 
   $$('#modal-card .ab-toggle button').forEach(b => b.addEventListener('click', () => {
     st.variant = b.dataset.v; S.draft.entries[i] = st; saveDraft(); openExercise(i);
@@ -739,7 +804,7 @@ function openExercise(i) {
   // AUTO-SAVE: qualquer valor digitado salva na hora (aparelho + nuvem).
   // Fechar o app no meio do exercício não apaga mais nada.
   $$('#modal-card input, #modal-card textarea').forEach(el => {
-    el.addEventListener('input', () => { readFields(); S.draft.entries[i] = st; saveDraft(); });
+    el.addEventListener('input', () => { readFields(); paintPrBanner(); S.draft.entries[i] = st; saveDraft(); });
   });
   // pílula KORPUS do descanso: −10/+10 ajusta os segundos configurados
   // (o #m-rest oculto guarda o valor; readFields/auto-save seguem iguais)
