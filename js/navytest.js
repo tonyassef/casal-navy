@@ -7,7 +7,8 @@
 'use strict';
 
 const NT = {
-  view: 'dash',          // dash | prt | session | evo | tec
+  view: 'dash',          // dash | ciclo | ciclo-dia | prt | session | evo | tec
+  cycleDay: null,        // dataISO do dia aberto em Meu ciclo
   cycle: null, tests: [], sessions: [],
   active: null,          // runtime do PRT ou da sessão (persistido)
   loaded: false,
@@ -90,7 +91,8 @@ function renderNavyDash() {
       '<p class="nt-muted">A aba Navy Test monta um ciclo de 5 semanas pro PRT dela: diagnóstico, treino por % do máximo e simulados — flexão, prancha de antebraço e corrida de 1,5 milha (feminino 30–34, meta de 60 pontos em cada prova).</p>' +
       '<label class="nt-muted">Data da prova (se já tiver)</label>' +
       '<input type="date" id="nt-test-date" class="nt-input">' +
-      '<button class="nt-btn gold" id="nt-create-cycle">Criar ciclo de 5 semanas</button></div></div>';
+      '<button class="nt-btn gold" id="nt-create-cycle">Criar ciclo de 5 semanas</button>' +
+      '<button class="nt-btn ghost" id="nt-go-ciclo">🗓️ Ver o curso — Meu ciclo</button></div></div>';
     $('#nt-create-cycle').addEventListener('click', async () => {
       const d = $('#nt-test-date').value || null;
       NT.cycle = { id: ntUid(), test_date: d, context: 'fleet', goal_points: 60, standards_version: NavyCore.STANDARDS_VERSION, created_at: new Date().toISOString(), closed_at: null };
@@ -98,6 +100,7 @@ function renderNavyDash() {
       renderNavy();
       toast('Ciclo criado ⚓ Agora faça o diagnóstico PRT.');
     });
+    $('#nt-go-ciclo').addEventListener('click', () => { NT.view = 'ciclo'; renderNavy(); });
     return;
   }
   const base = ntBaseTest();
@@ -130,6 +133,7 @@ function renderNavyDash() {
       '</div>';
     html += '<button class="nt-btn" id="nt-start-prt2">PRT Simulado</button>';
   }
+  html += '<button class="nt-btn gold" id="nt-go-ciclo">🗓️ Meu ciclo — curso de 5 semanas</button>';
   html += '<div class="nt-row"><button class="nt-btn ghost" id="nt-go-evo">📊 Evolução</button>' +
     '<button class="nt-btn ghost" id="nt-go-tec">🎬 Técnica e vídeos</button></div>';
   html += '</div>';
@@ -137,6 +141,7 @@ function renderNavyDash() {
   const sp = $('#nt-start-prt'); if (sp) sp.addEventListener('click', () => ntStartPrt(base ? 'simulated' : 'diagnostic'));
   const sp2 = $('#nt-start-prt2'); if (sp2) sp2.addEventListener('click', () => ntStartPrt('simulated'));
   const ss = $('#nt-start-session'); if (ss) ss.addEventListener('click', ntStartTodaySession);
+  $('#nt-go-ciclo').addEventListener('click', () => { NT.view = 'ciclo'; renderNavy(); });
   $('#nt-go-evo').addEventListener('click', () => { NT.view = 'evo'; renderNavy(); });
   $('#nt-go-tec').addEventListener('click', () => { NT.view = 'tec'; renderNavy(); });
 }
@@ -153,6 +158,272 @@ function ntTodaySummary(kind, p) {
     rest: 'Descanso. 😴',
   };
   return '<p style="margin:0">' + (m[kind] || '') + '</p>';
+}
+
+/* ================= MEU CICLO (CURSO-02) =================
+   Tela do curso preparatório: as 5 semanas do ciclo, dia a dia,
+   mescladas com a academia. O teste (PRT) é o final do curso — aqui
+   ela vê o caminho inteiro até lá.
+
+   CONTRATO com o núcleo (CURSO-01): NavyCore.buildCyclePlan(entrada)
+   devolve { weeks: [ { week, days: [ { dateISO, type, title,
+   gymPlan, gymReplaced, exercises: [ { name, sets, target, restSec,
+   videoKey } ] } ] } ] } — 5 semanas × 7 dias (Seg→Dom).
+   >>> ADAPTADOR MÍNIMO LOCAL (trocar na integração): enquanto
+   buildCyclePlan não existe no núcleo, ntCyclePlan() monta a mesma
+   forma a partir de WEEK_LAYOUT + prescribeWeek, com a mescla da
+   academia por substituição (dia Navy forte troca o plano do dia;
+   a fila A–F só anda nos dias em que a academia fica). Quando o
+   CURSO-01 pousar, apagar ntCyclePlanFallback e conferir a forma
+   em ntNormalizeCyclePlan (que já aceita variantes de campo). */
+const NT_KIND_TITLE = {
+  prt: 'PRT — as 3 provas',
+  push_strong: 'Flexão forte + prancha',
+  push_technique: 'Flexão técnica + prancha',
+  push_two_min: 'Blocos de 2 min + prancha',
+  run_800: 'Tiros de 800 m',
+  long_run: 'Corrida leve longa',
+  recovery: 'Recovery leve',
+  light: 'Dia leve',
+  rest: 'Descanso',
+};
+const NT_WEEKDAY = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
+function ntKindTitle(kind) { return NT_KIND_TITLE[kind] || kind || 'Treino Navy'; }
+function ntCycleMonday() {
+  const base = NT.cycle && NT.cycle.created_at ? new Date(NT.cycle.created_at) : new Date();
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // segunda da semana do ciclo
+  return d;
+}
+function ntAddDaysISO(monday, n) {
+  const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + n);
+  return todayISO(d);
+}
+function ntGymLabels() {
+  if (typeof S !== 'undefined' && S.plan && S.plan.days && S.plan.days.length) {
+    return S.plan.days.map(d => dayLabel(d));
+  }
+  return ['Plano A', 'Plano B', 'Plano C', 'Plano D', 'Plano E', 'Plano F'];
+}
+function ntFallbackExercises(kind, p, hasBase) {
+  const diag = 'meta sai do diagnóstico';
+  const push = (sets, target, restSec, name, videoKey) =>
+    ({ name: name || 'Flexão PRT', sets, target, restSec, videoKey: videoKey || 'Flexão PRT — forma válida' });
+  const plank = (sets, target) =>
+    ({ name: 'Prancha de antebraço', sets, target, restSec: 30, videoKey: 'Prancha de antebraço — forma válida' });
+  switch (kind) {
+    case 'prt': return [
+      push(1, 'máximo em 2 min (meta 60 pts = 17 reps)', 300),
+      plank(1, 'tempo máximo (meta 60 pts = 1:26)'),
+      { name: 'Corrida 1,5 milha', sets: 1, target: 'meta 60 pts = 15:30', restSec: 600, videoKey: 'Corrida — ritmo e intervalados' },
+    ];
+    case 'push_strong': return hasBase ? [
+      push(p.pushElevated ? 6 : p.pushStrong.rounds,
+        p.pushElevated ? '10 reps (mãos elevadas)' : p.pushStrong.reps + ' reps', 90,
+        p.pushElevated ? 'Flexão com mãos elevadas' : 'Flexão PRT',
+        p.pushElevated ? 'Flexão com mãos elevadas' : 'Flexão PRT — forma válida'),
+      plank(p.plank.rounds, p.plank.sec + 's'),
+    ] : [push('—', diag, 90), plank('—', diag)];
+    case 'push_technique': return hasBase ? [
+      push(p.technique.rounds, p.technique.reps + ' reps (descida em 3s)', 90,
+        'Flexão — descida lenta', 'Flexão — descida lenta'),
+      plank(p.plank.rounds, p.plank.sec + 's'),
+    ] : [push('—', diag, 90, 'Flexão — descida lenta', 'Flexão — descida lenta'), plank('—', diag)];
+    case 'push_two_min': return hasBase ? [
+      push(p.twoMin.blocks, '~' + p.twoMin.targetRepsPerBlock + ' reps em 2 min', 180),
+      plank(p.plank.rounds, p.plank.sec + 's'),
+    ] : [push(2, diag, 180), plank('—', diag)];
+    case 'run_800': return [{
+      name: 'Tiro de 800 m', sets: hasBase ? p.run800.count : '—',
+      target: hasBase ? NavyCore.fmtTime(p.run800.targetSec) + ' por tiro' : diag,
+      restSec: hasBase ? p.run800.restSec : 240, videoKey: 'Corrida — ritmo e intervalados',
+    }];
+    case 'long_run': return [{
+      name: 'Corrida leve longa', sets: 1,
+      target: hasBase && p.longRunMin ? p.longRunMin + ' min em ritmo confortável' : diag,
+      restSec: null, videoKey: 'Corrida — ritmo e intervalados',
+    }];
+    case 'recovery': return [{
+      name: 'Corrida/caminhada leve', sets: 1, target: '15–20 min bem fácil',
+      restSec: null, videoKey: 'Corrida — ritmo e intervalados',
+    }];
+    case 'light': return hasBase ? [
+      push(3, 'reps curtas, sem pressa', 90),
+      plank(p.plank.rounds, p.plank.sec + 's'),
+    ] : [push(3, diag, 90), plank(3, diag)];
+    default: return [];
+  }
+}
+function ntCyclePlanFallback() {
+  const monday = ntCycleMonday();
+  const base = ntBaseTest();
+  const gym = ntGymLabels();
+  let gymIdx = (typeof S !== 'undefined' && S.todayIdx) || 0;
+  // Dia Navy forte substitui a academia; a fila A–F só anda quando ela fica.
+  const replaces = { prt: 1, push_strong: 1, push_two_min: 1, run_800: 1, long_run: 1 };
+  const weeks = [];
+  for (let w = 1; w <= 5; w++) {
+    const p = base ? NavyCore.prescribeWeek(ntAsPrt(base), w) : null;
+    const days = NavyCore.WEEK_LAYOUT[w].map((kind, dow) => {
+      const gymReplaced = !!replaces[kind];
+      const gymPlan = gymReplaced ? null : gym[gymIdx++ % gym.length];
+      return {
+        dateISO: ntAddDaysISO(monday, (w - 1) * 7 + dow),
+        type: kind, title: ntKindTitle(kind),
+        gymPlan, gymReplaced,
+        exercises: ntFallbackExercises(kind, p, !!base),
+      };
+    });
+    weeks.push({ week: w, days });
+  }
+  return { weeks };
+}
+function ntNormalizeCyclePlan(plan) {
+  const monday = ntCycleMonday();
+  const rawWeeks = Array.isArray(plan) ? plan : (plan && plan.weeks) || [];
+  return {
+    weeks: rawWeeks.map((w, wi) => ({
+      week: w.week || wi + 1,
+      days: (w.days || w || []).map((d, di) => {
+        const gym = d.gymPlan != null ? d.gymPlan : (d.gym != null ? d.gym : d.gymLabel);
+        const gymPlan = gym == null ? null
+          : (typeof gym === 'string' ? gym : (gym.label || gym.name || gym.day || null));
+        return {
+          dateISO: d.dateISO || d.date || d.planned_on || ntAddDaysISO(monday, wi * 7 + di),
+          type: d.type || d.kind || 'rest',
+          title: d.title || ntKindTitle(d.type || d.kind),
+          gymPlan,
+          gymReplaced: d.gymReplaced != null ? !!d.gymReplaced
+            : (d.replaced != null ? !!d.replaced : gymPlan == null),
+          exercises: (d.exercises || []).map(e => ({
+            name: e.name || e.title || 'Exercício',
+            sets: e.sets != null ? e.sets : (e.rounds != null ? e.rounds : '—'),
+            target: e.target != null ? e.target
+              : (e.reps != null ? e.reps + ' reps'
+                : (e.sec != null ? e.sec + 's' : (e.targetText || ''))),
+            restSec: e.restSec != null ? e.restSec : (e.rest != null ? e.rest : null),
+            videoKey: e.videoKey || e.video || e.url || null,
+          })),
+        };
+      }),
+    })),
+  };
+}
+function ntCyclePlan() {
+  if (typeof NavyCore.buildCyclePlan === 'function') {
+    const base = ntBaseTest();
+    const entrada = {
+      base: base ? ntAsPrt(base) : null,
+      cycle: NT.cycle, cycleStartISO: todayISO(ntCycleMonday()),
+      gymDayLabels: ntGymLabels(), todayISO: todayISO(),
+    };
+    try { return ntNormalizeCyclePlan(NavyCore.buildCyclePlan(entrada)); }
+    catch (e) { /* forma inesperada: cai pro adaptador local */ }
+  }
+  return ntCyclePlanFallback();
+}
+function ntCycleCurrentWeek(plan) {
+  const today = todayISO();
+  for (const w of plan.weeks) if (w.days.some(d => d.dateISO === today)) return w.week;
+  return today < plan.weeks[0].days[0].dateISO ? 1 : 5;
+}
+function ntCycleDayState(day) {
+  const today = todayISO();
+  const done = NT.sessions.some(s => s.planned_on === day.dateISO && s.status === 'done') ||
+    NT.tests.some(t => t.taken_on === day.dateISO);
+  if (done) return 'done';
+  if (day.dateISO === today) return 'today';
+  if (day.type === 'rest') return 'rest';
+  return day.dateISO < today ? 'missed' : 'future';
+}
+const NT_STATE_LABEL = { done: '✓ feito', today: '● hoje', future: 'futuro', rest: 'descanso', missed: 'não registrado' };
+function ntFmtDateBR(iso) { return iso.split('-').reverse().slice(0, 2).join('/'); }
+function ntGymLine(day) {
+  if (day.gymReplaced) return '🏋️ Academia: substituído pelo Navy';
+  return '🏋️ Academia: ' + esc(day.gymPlan || '—');
+}
+function renderNavyCiclo() {
+  const el = $('#navy-content');
+  const head = '<img class="nt-header" src="img/navy-header.jpg" alt="Navy Test — Casal Navy">';
+  const plan = ntCyclePlan();
+  const currentWeek = ntCycleCurrentWeek(plan);
+  const base = ntBaseTest();
+  let html = head + '<div class="nt-body"><button class="nt-btn ghost" id="nt-back">← Voltar</button>' +
+    '<h3 class="nt-cycle-title">🗓️ Meu ciclo — curso de 5 semanas</h3>' +
+    '<p class="nt-muted">O PRT é a prova final do curso. Antes dele: treino Navy dia a dia, mesclado com a academia — dia Navy forte substitui o plano do dia, a fila A–F roda nos outros.</p>';
+  if (!base) {
+    html += '<div class="nt-card"><h3>Falta o diagnóstico</h3>' +
+      '<p class="nt-muted">A estrutura do ciclo já está montada aqui embaixo. As cargas de cada dia (reps, segundos, ritmo) saem do diagnóstico PRT — faz ele uma vez e o curso inteiro se preenche.</p>' +
+      '<button class="nt-btn gold" id="nt-cycle-diag">Fazer o diagnóstico agora</button></div>';
+  }
+  html += plan.weeks.map(w => {
+    const range = ntFmtDateBR(w.days[0].dateISO) + ' a ' + ntFmtDateBR(w.days[6].dateISO);
+    const rows = w.days.map((day, dow) => {
+      const state = ntCycleDayState(day);
+      return '<button type="button" class="nt-cycle-day state-' + state + '" data-date="' + day.dateISO + '">' +
+        '<span class="nt-cycle-date"><b>' + ntFmtDateBR(day.dateISO) + '</b><small>' + NT_WEEKDAY[dow] + '</small></span>' +
+        '<span class="nt-cycle-main"><b>' + esc(day.title) + '</b><small>' + ntGymLine(day) + '</small></span>' +
+        '<span class="nt-cycle-state">' + NT_STATE_LABEL[state] + '</span></button>';
+    }).join('');
+    return '<details class="nt-cycle-week' + (w.week === currentWeek ? ' current' : '') + '"' +
+      (w.week === currentWeek ? ' open' : '') + '>' +
+      '<summary>Semana ' + w.week + ' de 5 <small>' + range +
+      (w.week === currentWeek ? ' · semana atual' : '') + '</small></summary>' + rows + '</details>';
+  }).join('');
+  html += '</div>';
+  el.innerHTML = html;
+  $('#nt-back').addEventListener('click', () => { NT.view = 'dash'; renderNavy(); });
+  const diag = $('#nt-cycle-diag');
+  if (diag) diag.addEventListener('click', () => {
+    if (!NT.cycle) { NT.view = 'dash'; renderNavy(); return; }
+    ntStartPrt('diagnostic');
+  });
+  $$('.nt-cycle-day').forEach(b => b.addEventListener('click', () => {
+    NT.cycleDay = b.dataset.date; NT.view = 'ciclo-dia'; renderNavy();
+  }));
+}
+function renderNavyCicloDia() {
+  const el = $('#navy-content');
+  const head = '<img class="nt-header" src="img/navy-header.jpg" alt="Navy Test — Casal Navy">';
+  const plan = ntCyclePlan();
+  let found = null;
+  plan.weeks.forEach(w => w.days.forEach((d, dow) => {
+    if (d.dateISO === NT.cycleDay) found = { day: d, week: w.week, dow };
+  }));
+  if (!found) { NT.view = 'ciclo'; renderNavy(); return; }
+  const { day, week, dow } = found;
+  const state = ntCycleDayState(day);
+  const isToday = day.dateISO === todayISO();
+  const base = ntBaseTest();
+  const exRows = day.exercises.length ? day.exercises.map(e => {
+    const video = e.videoKey && (NAVY_VIDEOS[e.videoKey] || (/^https?:/.test(e.videoKey) ? e.videoKey : null));
+    return '<div class="nt-cycle-ex"><div class="nt-cycle-ex-main"><b>' + esc(e.name) + '</b>' +
+      '<small>' + esc(e.sets) + ' × ' + esc(e.target) +
+      (e.restSec ? ' · descanso ' + (e.restSec >= 60 ? Math.round(e.restSec / 60) + ' min' : e.restSec + 's') : '') +
+      '</small></div>' +
+      (video ? '<a class="nt-cycle-video" href="' + video + '" target="_blank" rel="noopener">▶ Vídeo</a>' : '') +
+      '</div>';
+  }).join('') : '<p class="nt-muted">Descanso de verdade: sem Navy, sem pressa. 😴</p>';
+  let startBtn = '';
+  if (isToday && day.type === 'prt') {
+    startBtn = '<button class="nt-btn gold" id="nt-cycle-start">' +
+      (base ? 'Começar o PRT simulado' : 'Começar o diagnóstico PRT') + '</button>';
+  } else if (isToday && day.type !== 'rest') {
+    startBtn = base
+      ? '<button class="nt-btn gold" id="nt-cycle-start">Começar o treino de hoje</button>'
+      : '<button class="nt-btn gold" id="nt-cycle-start">Fazer o diagnóstico primeiro</button>';
+  }
+  el.innerHTML = head + '<div class="nt-body"><button class="nt-btn ghost" id="nt-back">← Meu ciclo</button>' +
+    '<div class="nt-card"><h3>Semana ' + week + ' · ' + NT_WEEKDAY[dow] + ' ' + ntFmtDateBR(day.dateISO) +
+    ' — ' + esc(day.title) + '</h3>' +
+    '<p class="nt-muted">' + ntGymLine(day) + ' · ' + NT_STATE_LABEL[state] + '</p>' +
+    exRows + startBtn + '</div></div>';
+  $('#nt-back').addEventListener('click', () => { NT.view = 'ciclo'; renderNavy(); });
+  const start = $('#nt-cycle-start');
+  if (start) start.addEventListener('click', () => {
+    if (day.type === 'prt' || !base) ntStartPrt(base ? 'simulated' : 'diagnostic');
+    else ntStartTodaySession();
+  });
 }
 
 /* ================= EVOLUÇÃO ================= */
@@ -624,6 +895,8 @@ function renderNavy() {
   }
   if (NT.active && NT.active.mode === 'prt') renderNavyPrt();
   else if (NT.active && NT.active.mode === 'session') renderNavySession();
+  else if (NT.view === 'ciclo') renderNavyCiclo();
+  else if (NT.view === 'ciclo-dia') renderNavyCicloDia();
   else if (NT.view === 'evo') renderNavyEvo();
   else if (NT.view === 'tec') renderNavyTec();
   else renderNavyDash();
