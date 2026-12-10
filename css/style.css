@@ -169,8 +169,12 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
    animam, então nada acima da barra se mexe. O disco transborda pra cima
    da barra (overflow visível, sem corte). */
 #tabbar .tab-ic{position:relative;z-index:0;display:grid;place-items:center;
-  width:32px;height:32px;font-size:18px;line-height:1;opacity:.72;
+  width:32px;height:32px;line-height:1;opacity:.72;color:var(--muted);
   transition:transform .2s ease,opacity .2s ease;}
+/* ícones SVG próprios (v114): emoji renderiza diferente no
+   Android e no iPhone — mesmo desenho nos dois aparelhos */
+#tabbar .tab-ic svg{width:20px;height:20px;display:block;}
+#tabbar button.active .tab-ic{color:#fff;}
 #tabbar .tab-ic::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;
   background:linear-gradient(135deg,var(--accent),var(--accent-d));
   box-shadow:0 6px 14px rgba(27,124,187,.35),inset 0 1px 0 rgba(255,255,255,.35);
@@ -188,7 +192,8 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
 /* tela larga: volta o tamanho cheio (disco 40, rótulo 11) */
 @media (min-width:480px){
   #tabbar .tab-lb{font-size:11px;letter-spacing:0;}
-  #tabbar .tab-ic{width:40px;height:40px;font-size:20px;}
+  #tabbar .tab-ic{width:40px;height:40px;}
+  #tabbar .tab-ic svg{width:22px;height:22px;}
 }
 
 /* historico */
@@ -756,7 +761,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--navy);}
   background:linear-gradient(180deg,#1d4e7e,var(--navy));color:var(--gold-l);font-size:26px;font-weight:800;line-height:1;
   box-shadow:0 3px 8px rgba(11,42,74,.35),inset 0 1px 0 rgba(255,255,255,.35);}
 #chat-input{flex:1;min-width:0;margin:0;border:1.5px solid var(--navy);border-radius:22px;
-  padding:12px 16px;font-size:16px;resize:none;max-height:120px;background:#fff;color:var(--text);}
+  padding:12px 16px;font-size:16px;resize:none;max-height:120px;background:#fff;color:var(--text);
+  /* sem a barrinha cinza de rolagem do lado (ordem do dono 10/12) */
+  scrollbar-width:none;-ms-overflow-style:none;}
+#chat-input::-webkit-scrollbar{display:none;width:0;height:0;}
 .composer-send{flex:0 0 48px;width:48px;height:48px;border-radius:50%;border:1px solid #061c33;cursor:pointer;
   background:linear-gradient(180deg,#1d4e7e,var(--navy));color:var(--gold-l);font-size:20px;font-weight:800;
   box-shadow:0 3px 8px rgba(11,42,74,.35),inset 0 1px 0 rgba(255,255,255,.35);}
@@ -847,19 +855,26 @@ input:focus,select:focus,textarea:focus{border-color:var(--navy);}
   .ex .yt-btn{flex-basis:38px;width:38px;height:38px;}
 }
 
-/* ===== RECADOS = CHAT | MURAL | COACH (v105) =====
-   Pílulas fixas no topo: ativa marinho 3D letra dourada, inativas
-   claras. Rodapé fixo por aba acima da tabbar. */
-.rec-pills{position:sticky;top:57px;z-index:8;display:flex;gap:8px;
-  padding:10px 0;margin-bottom:10px;
-  background:linear-gradient(180deg,rgba(234,245,253,.97),rgba(234,245,253,.88));}
-.rec-pill{flex:1;min-width:0;min-height:52px;border:1.5px solid var(--navy);border-radius:999px;
-  background:#fff;color:var(--navy);font-size:16px;font-weight:800;cursor:pointer;
-  box-shadow:0 2px 6px rgba(11,42,74,.12);}
-.rec-pill.active{background:linear-gradient(180deg,#1d4e7e,var(--navy-2) 45%,var(--navy));
-  color:var(--gold-l);border-color:#061c33;
-  box-shadow:0 4px 12px rgba(11,42,74,.40),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -2px 4px rgba(0,0,0,.35);
-  text-shadow:0 1px 1px rgba(0,0,0,.5);}
+/* ===== RECADOS = CHAT | MURAL | COACH (v105, cabeçalho v114) =====
+   Cabeçalho OPACO marinho escuro com bordinha marinho e letras
+   douradas (ordem do dono 10/12: conversa vazava por trás do fundo
+   translúcido). Pílula ativa dourada com letra marinho; inativas
+   marinho claro com letra dourada. A conversa começa ABAIXO do
+   cabeçalho — sticky colado na topbar, sem fresta. */
+#screen-recados .topbar{background:linear-gradient(180deg,#1d4e7e,var(--navy-2) 45%,var(--navy));
+  border-bottom:1.5px solid #061c33;backdrop-filter:none;}
+#screen-recados .topbar h2{color:var(--gold-l);}
+.rec-pills{position:sticky;top:51px;z-index:8;display:flex;gap:8px;
+  padding:10px 14px;margin:-14px -14px 10px;
+  background:linear-gradient(180deg,var(--navy),#081f3d);
+  border-bottom:1.5px solid #061c33;
+  box-shadow:0 6px 14px rgba(11,42,74,.35);}
+.rec-pill{flex:1;min-width:0;min-height:52px;border:1.5px solid rgba(242,182,50,.55);border-radius:999px;
+  background:rgba(255,255,255,.08);color:var(--gold-l);font-size:16px;font-weight:800;cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18);}
+.rec-pill.active{background:linear-gradient(180deg,#ffd97a,var(--gold-l) 55%,#e8a91c);
+  color:var(--navy);border-color:#061c33;
+  box-shadow:0 4px 12px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -2px 4px rgba(120,72,0,.35);}
 #screen-recados .content.has-footer{padding-bottom:128px;}
 .rec-footer{position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:min(560px,100vw);
   bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom));z-index:9;
