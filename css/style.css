@@ -449,6 +449,56 @@ input:focus,select:focus,textarea:focus{border-color:var(--navy);}
 #hoje-navy-card h3{color:var(--gold-l);}
 #hoje-navy-card p,#hoje-navy-card .sub{color:#d7e7f7;}
 #hoje-navy-card b{color:#fff;}
+/* Fechamento PRT executável na Hoje: cartão interno por exercício,
+   quadradinhos de série, barra de fases, um botão dourado */
+#hoje-navy-card .fech-sub{margin:0 0 10px;font-size:13.5px;color:#d7e7f7;}
+.fech-ex{background:rgba(255,255,255,.06);border:1.5px solid #2a4d7a;border-radius:14px;
+  margin-bottom:8px;overflow:hidden;}
+.fech-ex.now{border-color:var(--gold-l);box-shadow:0 0 0 1px var(--gold-l);}
+.fech-ex.done{border-color:rgba(34,197,94,.55);}
+.fech-head{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;
+  padding:11px 12px;cursor:pointer;text-align:left;font:inherit;color:#fff;min-width:0;}
+.fech-num{flex:0 0 30px;width:30px;height:30px;border-radius:50%;background:#1d4e7e;
+  color:var(--gold-l);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;}
+.fech-ex.done .fech-num{background:#22c55e;color:#fff;}
+.fech-head-txt{flex:1;min-width:0;display:flex;flex-direction:column;}
+.fech-head-txt b{color:#fff;font-size:15px;line-height:1.25;}
+.fech-head-txt small{color:#b9d2ec;font-size:12.5px;margin-top:1px;}
+.fech-alvo{flex:0 1 auto;color:var(--gold-l);font-weight:800;font-size:19px;text-align:right;line-height:1.15;}
+.fech-semalvo{flex:0 0 auto;color:#f2b632;border:1.5px dashed #f2b632;border-radius:999px;
+  padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap;}
+.fech-chev{flex:0 0 auto;color:#b9d2ec;font-size:17px;}
+.fech-body{padding:2px 12px 12px 52px;}
+.fech-squares{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px;}
+.fech-sq{width:42px;height:42px;border-radius:11px;border:1.5px solid #3d6591;background:#0d2450;
+  color:#d7e7f7;font-weight:800;font-size:15px;cursor:pointer;padding:0;}
+.fech-sq.next{border-color:var(--gold-l);color:var(--gold-l);box-shadow:0 0 0 1px var(--gold-l);}
+.fech-sq.done{background:#22c55e;border-color:#22c55e;color:#fff;}
+.fech-valrow{display:flex;flex-direction:column;gap:4px;margin:6px 0;}
+.fech-valrow label{font-size:12.5px;color:#b9d2ec;font-weight:700;}
+.fech-valrow input{background:#0d2450;border:1.5px solid #3d6591;color:#fff;border-radius:10px;
+  padding:9px 11px;font-size:16px;width:100%;box-sizing:border-box;}
+.fech-valrow input::placeholder{color:#7fa3c7;}
+.fech-vals{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0;}
+.fech-vals span{background:rgba(34,197,94,.18);border:1px solid rgba(34,197,94,.5);
+  color:#d9f7e3;border-radius:999px;padding:2px 9px;font-size:12.5px;font-weight:700;}
+.fech-notes{font-size:12.5px;color:#b9d2ec;margin-top:6px;}
+.fech-phases{display:flex;gap:4px;margin:4px 0 6px;}
+.fech-phase{background:#1d4e7e;color:#d7e7f7;border-radius:8px;padding:5px 6px;
+  font-size:12px;font-weight:700;text-align:center;min-width:0;white-space:nowrap;overflow:hidden;}
+.fech-phase.firm{background:#8a5a00;color:#ffe9b0;}
+.fech-bar{height:10px;border-radius:5px;background:#0d2450;border:1px solid #2a4d7a;overflow:hidden;}
+.fech-bar>div{height:100%;background:linear-gradient(90deg,#c9a227,var(--gold-l));transition:width .6s linear;}
+.fech-elapsed{font-size:13.5px;color:#d7e7f7;margin-top:6px;}
+.fech-elapsed b{color:var(--gold-l);font-size:16px;}
+.fech-restline{font-size:13.5px;color:#ffe9b0;margin:2px 0 6px;}
+.fech-diag{display:block;width:100%;background:none;border:0;color:#b9d2ec;font:inherit;
+  font-size:12.5px;padding:8px 4px 2px;cursor:pointer;text-align:center;}
+.fech-summary{display:flex;flex-direction:column;gap:2px;width:100%;background:none;border:0;
+  color:#eef3f9;font:inherit;font-size:14.5px;text-align:left;padding:2px 0;cursor:pointer;}
+.fech-summary small{color:#b9d2ec;font-size:12.5px;}
+@media (max-width:380px){.fech-body{padding-left:12px;}.fech-alvo{font-size:16.5px;}
+  .fech-head{gap:8px;padding:10px;}.fech-sq{width:40px;height:40px;}}
 /* mapa anatômico: o MESMO boneco do KORPUS (assets body2_*,
    tingido em canvas) + quadro de recuperação com anéis de %,
    nas cores do Navy — fundo claro, bordas marinho, dourado */

@@ -172,6 +172,12 @@ async function saveProgressiveLog() {
   let built;
   try { built = buildEntriesFromDraft(d); } catch (e) { return; }
   if (!built.entries.length) return;
+  // trava anti-perda: rascunho só com cardio/abs (fechamento depois de
+  // concluir o peso) nunca apaga as entradas de peso já salvas no dia
+  const prevLog = (S.logs || []).find(x => String(x.log_date) === String(S.draft.logDate));
+  if (prevLog && typeof FechamentoCore !== 'undefined') {
+    built.entries = FechamentoCore.mergeEntries(prevLog.entries, built.entries);
+  }
   _progBusy = true;
   try {
     const id = await Store.saveLog({ log_date: S.draft.logDate, day_label: dayLabel(d), entries: built.entries,
@@ -406,29 +412,330 @@ function navyLetterOf(d) {
   return m ? m[1] : null;
 }
 /* Fechamento PRT do dia: o peso A–F fica inteiro e o PRT soma depois
-   (extra/cardio). Sem ciclo ativo, Hoje intocado. */
-function navyFechamentoCard(navy, d) {
-  if (!navy || typeof NavyCore === 'undefined' || !NavyCore.fechamentoFor) return '';
+   (extra/cardio), executado AQUI na aba Hoje — nunca manda pra aba Navy
+   pra treinar. Sem ciclo ativo, Hoje intocado. Prescrição:
+   NavyCore.fechamentoFor; classificação/estado: FechamentoCore.
+   Persistência das séries (sem migração): localStorage do aparelho +
+   rascunho do dia (sobe pra nuvem na meta, como o resto do rascunho) +
+   slot profiles.meta.fechamento (chave nova em jsonb existente) — vale
+   o mais recente. navy_sessions não serve: o kind tem check fechado e
+   uma sessão "done" marcaria o treino Navy do dia como feito. */
+let _fech = null;          // {navy, d, f, letter, state} do cartão em tela
+let _fechKey = '';         // data|letra|semana — troca reseta abertura manual
+let _fechOpen = null;      // null = automático (da vez); -1 = tudo fechado; n = exercício aberto
+let _fechExpanded = false; // tudo feito: linha-resumo; toque expande pra rever
+let _fechMetaT = null, _fechTickInt = null;
+
+function fechLocalKey(letter) {
+  return 'cn_fechamento_' + (Store.user ? Store.user.id : 'anon') + '_' + S.todayDate + '_' + (letter || 'dom');
+}
+function fechLoad(navy, d) {
   let base = null;
   try {
     const st = navyCourseState();
     const t = st && (st.tests || []).find(x => x && x.is_valid !== false && x.pushups != null);
     if (t) base = { pushups: t.pushups, plankSec: t.plank_s, runSec: t.run_s };
   } catch (e) {}
-  const f = NavyCore.fechamentoFor(navyLetterOf(d), navy.week, base);
-  const items = f.exercises.map(e => {
-    const dose = (e.sets > 1 ? e.sets + '× ' : '') + e.targetLabel;
-    const rest = e.restSec ? ' · descanso ' + (e.restSec >= 60 ? Math.round(e.restSec / 60 * 10) / 10 + ' min' : e.restSec + 's') : '';
-    return `<div class="sub" style="margin:2px 0">• <b>${esc(e.name)}</b> — ${esc(dose)}${esc(rest)}${e.notes ? ' · ' + esc(e.notes) : ''}</div>`;
-  }).join('');
-  const btn = navy.done ? 'Ver na aba Navy ⚓' : 'Fazer na aba Navy ⚓';
-  return `<div class="nt-card" id="hoje-navy-card">
-    <h3>⚓ Fechamento PRT · Semana ${navy.week} de 5</h3>
-    <p style="margin:0 0 4px"><b>${esc(f.title)}</b> · ${esc(f.minutesLabel)}${navy.done ? ' · ✅ fechamento feito hoje' : ' · depois do peso, como extra/cardio'}</p>
-    ${base ? '' : '<p style="margin:0 0 4px">Diagnóstico PRT pendente — é dele que saem os alvos.</p>'}
-    ${items}
-    <button class="nt-btn gold" id="hoje-navy-go">${btn}</button>
+  const letter = navyLetterOf(d);
+  const f = NavyCore.fechamentoFor(letter, navy.week, base);
+  const key = S.todayDate + '|' + (letter || 'dom') + '|' + navy.week;
+  if (key !== _fechKey) { _fechKey = key; _fechOpen = null; _fechExpanded = false; }
+  // candidatos: aparelho, meta do perfil (nuvem) e rascunho do dia
+  let local = null;
+  try { local = JSON.parse(localStorage.getItem(fechLocalKey(letter))); } catch (e) {}
+  const cands = [local, S.meta && S.meta.fechamento,
+    (S.draft && S.draft.logDate === S.todayDate) ? S.draft.fechamento : null]
+    .map(r => FechamentoCore.normalizeState(r, S.todayDate, letter, navy.week, f))
+    .filter(Boolean)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const state = cands[0] || FechamentoCore.newState(S.todayDate, letter, navy.week, f);
+  _fech = { navy, d, f, letter, state };
+  return _fech;
+}
+function fechPersist() {
+  if (!_fech) return;
+  const st = _fech.state;
+  st.updatedAt = Date.now();
+  try {
+    localStorage.setItem(fechLocalKey(_fech.letter), JSON.stringify(st));
+    // limpa dias antigos deste perfil (só o dia em vista importa)
+    const prefix = 'cn_fechamento_' + (Store.user ? Store.user.id : 'anon') + '_';
+    Object.keys(localStorage).forEach(k => {
+      if (k.indexOf(prefix) === 0 && k.indexOf(prefix + S.todayDate + '_') !== 0) localStorage.removeItem(k);
+    });
+  } catch (e) {}
+  if (S.meta) S.meta.fechamento = st;
+  if (S.draft && S.draft.logDate === S.todayDate) { S.draft.fechamento = st; saveDraft(); }
+  // slot na nuvem (meta existente, sem DDL): busca fresca e troca só a
+  // nossa chave, pra não atropelar rascunho/rotações salvos por fora
+  clearTimeout(_fechMetaT);
+  _fechMetaT = setTimeout(async () => {
+    try {
+      const meta = (await Store.getMeta()) || {};
+      meta.fechamento = st;
+      await Store.saveMeta(meta);
+      if (S.meta) S.meta.fechamento = st;
+    } catch (e) { /* local + rascunho seguram; tenta de novo na próxima marcação */ }
+  }, 1500);
+}
+
+function fechExHtml(ex, i) {
+  const FC = FechamentoCore, st = _fech.state, es = st.ex[i];
+  const kind = FC.kindOf(ex), pending = FC.isPending(ex);
+  const done = FC.exDone(st, i), cur = FC.currentIdx(st) === i;
+  const open = _fechOpen === null ? cur : _fechOpen === i;
+  const alvo = pending
+    ? '<span class="fech-semalvo">sem alvo</span>'
+    : `<span class="fech-alvo">${esc(ex.targetLabel)}</span>`;
+  let body = '';
+  if (open) {
+    if (FC.isSeriesKind(kind)) {
+      const next = FC.nextSetIdx(st, i);
+      const squares = es.done.map((dn, n) =>
+        `<button type="button" class="fech-sq ${dn ? 'done' : ''} ${n === next ? 'next' : ''}" data-fech-sq="${i}:${n}" title="Série ${n + 1}${dn ? ' feita — toque pra desmarcar' : ''}">${dn ? '✓' : (n + 1)}</button>`).join('');
+      const unit = kind === 'flexao' ? 'reps feitas' : kind === 'prancha' ? 'segundos feitos' : 'tempo do tiro (m:ss)';
+      const valInput = next >= 0
+        ? `<div class="fech-valrow"><label>${kind === 'tiros' ? 'Tiro' : 'Série'} ${next + 1} — ${unit} (opcional)</label>
+             <input id="fech-val" data-fech-val="${i}:${next}" inputmode="${kind === 'tiros' ? 'text' : 'numeric'}"
+               placeholder="${pending ? 'anote o que conseguiu' : esc(ex.targetLabel)}" value="${esc(es.vals[next] || '')}"></div>`
+        : '';
+      const valsTxt = es.vals.some(v => String(v).trim())
+        ? `<div class="fech-vals">${es.vals.map((v, n) => es.done[n] ? `<span>${n + 1}: ${esc(v || '✓')}</span>` : '').join('')}</div>` : '';
+      body = `<div class="fech-squares">${squares}</div>${valInput}${valsTxt}`;
+    } else {
+      const phases = FC.phasesOf(ex);
+      const totalMin = FC.targetMinutes(ex) || phases.reduce((a, p) => a + p.min, 0);
+      const elapsed = es.startedAt && !done ? Math.max(0, Math.floor((Date.now() - es.startedAt) / 1000)) : (done ? totalMin * 60 : 0);
+      const pct = totalMin ? Math.min(100, elapsed / (totalMin * 60) * 100) : 0;
+      const segs = phases.map(p =>
+        `<span class="fech-phase ${p.label === 'firme' ? 'firm' : ''}" style="flex:${p.min || 1}">${p.min} min ${esc(p.label)}</span>`).join('');
+      const phaseNow = (() => {
+        if (done) return 'concluído ✓';
+        if (!es.startedAt) return 'toque em Começar quando sair';
+        let acc = 0;
+        for (const p of phases) { acc += p.min * 60; if (elapsed < acc) return 'fase ' + p.label; }
+        return 'tempo alvo atingido — pode concluir';
+      })();
+      const valInput = !done
+        ? `<div class="fech-valrow"><label>Minutos feitos (opcional)</label>
+             <input id="fech-val" data-fech-val="${i}:0" inputmode="numeric" placeholder="${totalMin || ''}" value="${esc(es.vals[0] || '')}"></div>`
+        : '';
+      body = `<div class="fech-phases">${segs}</div>
+        <div class="fech-bar"><div id="fech-bar-fill" style="width:${pct.toFixed(1)}%"></div></div>
+        <div class="fech-elapsed"><b id="fech-elapsed">${fmtT(elapsed)}</b> de ${fmtT(totalMin * 60)} · <span id="fech-phase-now">${esc(phaseNow)}</span></div>
+        ${valInput}`;
+    }
+    if (ex.notes) body += `<div class="fech-notes">${esc(ex.notes)}</div>`;
+  }
+  const sub = done ? FC.doneSummary(ex, es) : FC.supportLine(ex);
+  return `<div class="fech-ex ${cur && !done ? 'now' : ''} ${done ? 'done' : ''} ${open ? 'open' : ''}">
+    <button type="button" class="fech-head" data-fech-head="${i}">
+      <span class="fech-num">${done ? '✓' : (i + 1)}</span>
+      <span class="fech-head-txt"><b>${esc(ex.name)}</b><small>${esc(sub)}</small></span>
+      ${alvo}<span class="fech-chev">${open ? '▾' : '›'}</span>
+    </button>
+    ${open ? `<div class="fech-body">${body}</div>` : ''}
   </div>`;
+}
+
+function fechCardHtml() {
+  const FC = FechamentoCore, { navy, f, state: st } = _fech;
+  const allDone = FC.allDone(st);
+  const navyDone = navy.done && !FC.anyProgress(st); // fez na aba Navy, sem marcar aqui
+  const anyPending = f.exercises.some(e => FC.isPending(e));
+  const head = `<h3>⚓ Fechamento PRT · Semana ${navy.week} de 5</h3>`;
+  if ((allDone || navyDone) && !_fechExpanded) {
+    const resumo = f.exercises.map((e, i) => esc(e.name) + ' ✓').join(' · ');
+    return `<div class="nt-card" id="hoje-navy-card">${head}
+      <button type="button" class="fech-summary" id="fech-summary">
+        <span>✅ <b>${esc(f.title)}</b> — fechamento feito${navyDone ? ' (aba Navy)' : ''}</span>
+        <small>${resumo} · toque pra rever</small>
+      </button></div>`;
+  }
+  const action = FC.actionFor(f, st);
+  const resting = (typeof restTimer !== 'undefined' && restTimer && /^Fechamento/.test(restTimer.label || ''));
+  return `<div class="nt-card" id="hoje-navy-card">${head}
+    <p class="fech-sub"><b>${esc(f.title)}</b> · ${esc(f.minutesLabel)} · depois do peso, como extra/cardio
+      · ${FC.doneSets(st)} de ${FC.totalSets(st)} ${FC.totalSets(st) === 1 ? 'bloco' : 'blocos'}</p>
+    ${f.exercises.map((e, i) => fechExHtml(e, i)).join('')}
+    ${resting ? `<div class="fech-restline">⏱ Descanso — faltam <b id="fech-rest-left">${fmtT(restLeft())}</b> pra próxima</div>` : ''}
+    ${allDone ? '' : `<button class="nt-btn gold" id="fech-action">${esc(action.label)}</button>`}
+    ${anyPending ? '<button type="button" class="fech-diag" id="fech-diag">O alvo sai do diagnóstico PRT · Ver ›</button>' : ''}
+  </div>`;
+}
+function navyFechamentoCard(navy, d) {
+  if (!navy || typeof NavyCore === 'undefined' || !NavyCore.fechamentoFor ||
+      typeof FechamentoCore === 'undefined') return '';
+  fechLoad(navy, d);
+  return fechCardHtml();
+}
+function fechRerender() {
+  const el = document.getElementById('hoje-navy-card');
+  if (!el || !_fech) return;
+  el.outerHTML = fechCardHtml();
+  wireFechamento();
+}
+
+/* Preenche Cardio/Abs da Finalização a partir do fechamento, sem
+   duplicar registro: é o MESMO cardio/abs do dia. Edição manual na
+   Finalização nunca é atropelada (só mexe no que o próprio fechamento
+   preencheu, rastreado em state.filled). */
+function fechFillFinalizacao() {
+  if (!_fech) return;
+  const FC = FechamentoCore, { f, state: st } = _fech;
+  const cardio = FC.cardioFill(f, st), abs = FC.absFill(f, st);
+  const draftActive = S.draft && S.draft.logDate === S.todayDate;
+  const setDom = (kind, fill) => {
+    if (kind === 'cardio') {
+      const a = $('#f-cardio-done'), b = $('#f-cardio-machine'), c = $('#f-cardio-min');
+      if (a) a.value = fill ? '1' : ''; if (b && fill) b.value = fill.machine; if (c) c.value = fill ? fill.minutes : '';
+    } else {
+      const a = $('#f-abs-done'), b = $('#f-abs-ex'), c = $('#f-abs-sets');
+      if (a) a.value = fill ? '1' : ''; if (b && fill) b.value = fill.exercise; if (c) c.value = fill ? fill.sets : '';
+    }
+  };
+  if (draftActive || !latestTodayLog()) {
+    if (!cardio && !abs && !st.filled.cardio && !st.filled.abs) return;
+    ensureDraft();
+    const apply = (kind, fill, cur, set, same) => {
+      const ours = st.filled[kind] && cur && cur.done && same(cur, st.filled[kind]);
+      if (fill && (!cur || !cur.done || ours)) { set(fill); st.filled[kind] = fill; setDom(kind, fill); return true; }
+      if (!fill && ours) { set(null); st.filled[kind] = null; setDom(kind, null); return true; }
+      return false;
+    };
+    let changed = false;
+    changed = apply('cardio', cardio, S.draft.cardio,
+      v => { S.draft.cardio = v ? { done: true, machine: v.machine, minutes: String(v.minutes) } : { done: false, machine: '', minutes: '' }; },
+      (cur, fill) => cur.machine === fill.machine && String(cur.minutes) === String(fill.minutes)) || changed;
+    changed = apply('abs', abs, S.draft.abs,
+      v => { S.draft.abs = v ? { done: true, exercise: v.exercise, sets: String(v.sets) } : { done: false, exercise: '', sets: '' }; },
+      (cur, fill) => cur.exercise === fill.exercise && String(cur.sets) === String(fill.sets)) || changed;
+    if (changed) { S.draft.fechamento = st; saveDraft(); }
+    return;
+  }
+  // Peso já concluído (sem rascunho): mescla no registro do dia, sem
+  // criar rascunho novo por cima do treino salvo.
+  const log = latestTodayLog();
+  let entries = (log.entries || []).slice(), changed = false;
+  const applyLog = (kind, fill, make) => {
+    const cur = entries.find(e => e.kind === kind);
+    const ours = st.filled[kind] && cur && JSON.stringify(make(st.filled[kind])) === JSON.stringify(cur);
+    if (fill && (!cur || ours)) {
+      entries = entries.filter(e => e.kind !== kind).concat([make(fill)]);
+      st.filled[kind] = fill; setDom(kind, fill); changed = true;
+    } else if (!fill && ours) {
+      entries = entries.filter(e => e.kind !== kind);
+      st.filled[kind] = null; setDom(kind, null); changed = true;
+    }
+  };
+  applyLog('cardio', cardio, v => ({ kind: 'cardio', name: 'Cardio', machine: v.machine, minutes: v.minutes }));
+  applyLog('abs', abs, v => ({ kind: 'abs', name: 'Abdominais', exercise: v.exercise, sets: v.sets }));
+  if (!changed) return;
+  const full = Object.assign({}, log, { entries });
+  const i = (S.logs || []).findIndex(x => String(x.log_date) === String(log.log_date));
+  if (i >= 0) S.logs[i] = full;
+  Store.saveLog({ id: log.id, log_date: log.log_date, day_label: log.day_label, entries, notes: log.notes || '' })
+    .then(() => savedToast('Finalização atualizada pelo fechamento ✓'))
+    .catch(e => toast('Erro ao salvar: ' + e.message));
+}
+
+function fechAfterChange(restSec, restLabel) {
+  fechPersist();
+  fechFillFinalizacao();
+  fechPersist(); // state.filled pode ter mudado no preenchimento
+  _fechOpen = null; // volta pro automático: abre o da vez
+  fechRerender();
+  if (FechamentoCore.allDone(_fech.state)) {
+    _fechExpanded = false;
+    fechRerender();
+    toast('Fechamento PRT feito ⚓💪');
+  } else if (restSec > 0) {
+    startRestTimer(restSec, restLabel);
+    fechRerender(); // mostra a linha "faltam X pra próxima"
+  }
+}
+function fechSetDone(i, n, done) {
+  const FC = FechamentoCore, { f, state: st } = _fech;
+  const es = st.ex[i];
+  es.done[n] = done;
+  es.finishedAt = FC.exDone(st, i) ? Date.now() : null;
+  if (!done) { fechAfterChange(0); return; }
+  const next = FC.actionFor(f, st);
+  const restLabel = 'Fechamento · próxima: ' +
+    (next.type === 'serie' ? f.exercises[next.exIdx].name + ' ' + (next.setIdx + 1) : next.label.replace(/^Começar /, ''));
+  fechAfterChange(FC.allDone(st) ? 0 : (f.exercises[i].restSec || 0), restLabel);
+}
+function fechAction() {
+  const FC = FechamentoCore, { f, state: st } = _fech;
+  const a = FC.actionFor(f, st);
+  if (a.type === 'serie') { fechSetDone(a.exIdx, a.setIdx, true); return; }
+  if (a.type === 'start-continuo') {
+    st.ex[a.exIdx].startedAt = Date.now();
+    fechPersist();
+    _fechOpen = a.exIdx;
+    fechRerender();
+    return;
+  }
+  if (a.type === 'finish-continuo') {
+    const es = st.ex[a.exIdx];
+    // anotação honesta: se o cronômetro rodou de verdade, os minutos
+    // feitos são os decorridos; toque rápido = fez fora do app, vale o alvo
+    if (es.startedAt && !String(es.vals[0] || '').trim()) {
+      const elapsedMin = Math.floor((Date.now() - es.startedAt) / 60000);
+      if (elapsedMin >= 1) es.vals[0] = String(elapsedMin);
+    }
+    fechSetDone(a.exIdx, 0, true);
+  }
+}
+function fechEnsureTick() {
+  if (_fechTickInt) return;
+  _fechTickInt = setInterval(() => {
+    const rl = document.getElementById('fech-rest-left');
+    if (rl && typeof restTimer !== 'undefined' && restTimer) rl.textContent = fmtT(restLeft());
+    const el = document.getElementById('fech-elapsed');
+    if (el && _fech) {
+      const i = FechamentoCore.currentIdx(_fech.state);
+      const es = i >= 0 && _fech.state.ex[i];
+      if (es && es.startedAt && !FechamentoCore.exDone(_fech.state, i)) {
+        const elapsed = Math.max(0, Math.floor((Date.now() - es.startedAt) / 1000));
+        el.textContent = fmtT(elapsed);
+        const totalMin = FechamentoCore.targetMinutes(_fech.f.exercises[i]) || 0;
+        const fill = document.getElementById('fech-bar-fill');
+        if (fill && totalMin) fill.style.width = Math.min(100, elapsed / (totalMin * 60) * 100).toFixed(1) + '%';
+      }
+    }
+    if (!rl && !el) { clearInterval(_fechTickInt); _fechTickInt = null; }
+  }, 1000);
+}
+function wireFechamento() {
+  const card = document.getElementById('hoje-navy-card');
+  if (!card || !_fech) return;
+  const summary = $('#fech-summary');
+  if (summary) summary.addEventListener('click', () => { _fechExpanded = true; _fechOpen = -1; fechRerender(); });
+  $$('#hoje-navy-card [data-fech-head]').forEach(b => b.addEventListener('click', () => {
+    const i = +b.dataset.fechHead;
+    const cur = FechamentoCore.currentIdx(_fech.state);
+    const openNow = _fechOpen === null ? cur : _fechOpen;
+    _fechOpen = openNow === i ? -1 : i;
+    fechRerender();
+  }));
+  $$('#hoje-navy-card [data-fech-sq]').forEach(b => b.addEventListener('click', () => {
+    const [i, n] = b.dataset.fechSq.split(':').map(Number);
+    const st = _fech.state;
+    if (st.ex[i].done[n]) fechSetDone(i, n, false);                    // desmarcar
+    else if (n === FechamentoCore.nextSetIdx(st, i)) fechSetDone(i, n, true); // a da vez
+  }));
+  const val = $('#fech-val');
+  if (val) val.addEventListener('input', () => {
+    const [i, n] = val.dataset.fechVal.split(':').map(Number);
+    _fech.state.ex[i].vals[n] = val.value;
+    fechPersist(); // anota sem travar e sem re-render (não perde o foco)
+  });
+  const btn = $('#fech-action');
+  if (btn) btn.addEventListener('click', fechAction);
+  const diag = $('#fech-diag');
+  if (diag) diag.addEventListener('click', () => { showScreen('navy'); renderNavy(); });
+  fechEnsureTick();
 }
 function computeTodayIdx() {
   const days = S.plan.days, n = days.length || 1;
@@ -875,7 +1182,15 @@ function renderHoje() {
   // finalização + fechamento PRT + concluir (concluir o peso não conclui
   // o fechamento e vice-versa — cada um salva o seu)
   {
-  const fc = (draft && draft.cardio) || {}, fa = (draft && draft.abs) || {};
+  // sem rascunho (peso já concluído), a Finalização mostra o cardio/abs
+  // já registrados no dia — inclusive os preenchidos pelo fechamento
+  const savedLog = !isDraftDay ? latestTodayLog() : null;
+  const savedCardio = savedLog && (savedLog.entries || []).find(e => e.kind === 'cardio');
+  const savedAbs = savedLog && (savedLog.entries || []).find(e => e.kind === 'abs');
+  const fc = (isDraftDay && draft.cardio) || (savedCardio
+    ? { done: true, machine: savedCardio.machine || '', minutes: savedCardio.minutes } : {});
+  const fa = (isDraftDay && draft.abs) || (savedAbs
+    ? { done: true, exercise: savedAbs.exercise || '', sets: savedAbs.sets } : {});
   h += `<div class="card"><h3>Finalização 🏁</h3>
     <label class="lbl">Cardio</label>
     <div class="row2">
@@ -913,8 +1228,7 @@ function renderHoje() {
   }
   $('#hoje-content').innerHTML = h;
   hydrateBodyFigures($('#hoje-content'));
-  const navyGo = $('#hoje-navy-go');
-  if (navyGo) navyGo.addEventListener('click', () => { showScreen('navy'); renderNavy(); });
+  wireFechamento(); // fechamento executa aqui na Hoje, sem ir pra aba Navy
   $('#hoje-date').textContent = weekdayBR(S.todayDate);
   wireCheckinCard();
 
@@ -1879,7 +2193,13 @@ async function finishWorkout() {
   ensureDraft();
   const d = S.plan.days[S.todayIdx];
   // montagem das entradas compartilhada com o salvamento progressivo (v60)
-  const { entries, cardioMin, absSets, cardioMachine } = buildEntriesFromDraft(d);
+  const built = buildEntriesFromDraft(d);
+  const { cardioMin, absSets, cardioMachine } = built;
+  // mesma trava do salvamento progressivo: concluir de novo só com o
+  // fechamento (cardio/abs) não apaga o peso já registrado no dia
+  const prevLog = (S.logs || []).find(x => String(x.log_date) === String(S.draft.logDate));
+  const entries = (prevLog && typeof FechamentoCore !== 'undefined')
+    ? FechamentoCore.mergeEntries(prevLog.entries, built.entries) : built.entries;
   if (!entries.length) { toast('Marque ao menos um exercício antes de concluir.'); return; }
   const prevPRs = prsByExercise();
   const log = { log_date: S.draft.logDate, day_label: dayLabel(d), entries,
