@@ -13,11 +13,13 @@ const active = css.match(/\.rec-pill\.active\{[^}]*\}/)[0];
 assert.match(active, /#ffd97a/); assert.match(active, /color:var\(--navy\)/);
 assert.match(css, /#screen-recados \.topbar\{[^}]*backdrop-filter:none/);
 console.log('recados-cabecalho-v114 ok');
-// ícones da barra: SVG próprio, sem emoji (Android ≠ iPhone)
+// ícones da barra: emoji antigos de volta (ordem do dono 10/12, v115)
 const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
 const bar = html.slice(html.indexOf('id="tabbar"'), html.indexOf('</nav>', html.indexOf('id="tabbar"')));
-assert.equal((bar.match(/<svg /g) || []).length, 9);
-assert.ok(!/🏋️|⚔️|🗓️|📊|📸|💌|📋|⚓|👤/.test(bar), 'emoji voltou pra barra');
+assert.equal((bar.match(/class="tab-ic">/g) || []).length, 9);
+for (const e of ['🏋️','⚔️','🗓️','📊','📸','💌','📋','⚓','👤'])
+  assert.ok(bar.includes(e), 'emoji antigo sumiu da barra: ' + e);
+assert.ok(!/<svg /.test(bar), 'SVG voltou pra barra');
 // scrollbar do compositor escondida
 assert.match(css, /#chat-input::-webkit-scrollbar\{display:none/);
-console.log('tabbar-svg-v114 ok');
+console.log('tabbar-emoji-v115 ok');

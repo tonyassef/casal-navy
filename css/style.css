@@ -169,12 +169,8 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
    animam, então nada acima da barra se mexe. O disco transborda pra cima
    da barra (overflow visível, sem corte). */
 #tabbar .tab-ic{position:relative;z-index:0;display:grid;place-items:center;
-  width:32px;height:32px;line-height:1;opacity:.72;color:var(--muted);
+  width:32px;height:32px;font-size:18px;line-height:1;opacity:.72;
   transition:transform .2s ease,opacity .2s ease;}
-/* ícones SVG próprios (v114): emoji renderiza diferente no
-   Android e no iPhone — mesmo desenho nos dois aparelhos */
-#tabbar .tab-ic svg{width:20px;height:20px;display:block;}
-#tabbar button.active .tab-ic{color:#fff;}
 #tabbar .tab-ic::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;
   background:linear-gradient(135deg,var(--accent),var(--accent-d));
   box-shadow:0 6px 14px rgba(27,124,187,.35),inset 0 1px 0 rgba(255,255,255,.35);
@@ -192,8 +188,7 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
 /* tela larga: volta o tamanho cheio (disco 40, rótulo 11) */
 @media (min-width:480px){
   #tabbar .tab-lb{font-size:11px;letter-spacing:0;}
-  #tabbar .tab-ic{width:40px;height:40px;}
-  #tabbar .tab-ic svg{width:22px;height:22px;}
+  #tabbar .tab-ic{width:40px;height:40px;font-size:20px;}
 }
 
 /* historico */
