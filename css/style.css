@@ -370,6 +370,7 @@ video.note-media{max-height:340px;}
 .beat-row{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:14px;color:var(--muted);cursor:pointer;}
 .beat-row input{width:18px;height:18px;accent-color:#1b7cbb;}
 /* tabela de séries por linha (peso/reps por série) */
+.set-tools{display:flex;gap:8px;margin:8px 0 0;}
 .settable{display:flex;flex-direction:column;gap:8px;margin:8px 0 12px;}
 .setrow{display:grid;grid-template-columns:36px 1fr 1fr 52px;gap:8px;align-items:center;}
 .setrow.cols5{grid-template-columns:28px 1fr 1fr 1fr 48px;}

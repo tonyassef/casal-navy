@@ -629,6 +629,7 @@ function openExercise(i) {
   if (!st.technique && ex.technique) { st.technique = ex.technique; }
 
   const rowsHtml = `
+    <div class="set-tools"><button type="button" class="btn small" id="m-markall">✓✓ Marcar todas as séries</button></div>
     <div class="settable" id="m-setrows">
       <div class="setrow sethead"><span>#</span><span>Peso (lbs)</span>${partner ? '<span>Peso 2 (lbs)</span>' : ''}<span>Reps</span><span></span></div>
       ${st.setRows.map((rw, k) => `
@@ -810,6 +811,16 @@ function openExercise(i) {
     st.setRows = rows;
     st.doneSets = rows.map(rw => !!rw.done);
     S.draft.entries[i] = st; saveDraft(); openExercise(i);
+  });
+  // ✓✓ Marcar todas as séries (COD-08, espelho do sessionMarkAll do iOS):
+  // marca TODAS de uma vez e salva; tocar de novo NÃO desmarca (idempotente,
+  // igual ao iOS). Sem timer de descanso — o iOS também não dispara aqui.
+  $('#m-markall').addEventListener('click', () => {
+    readFields(); // captura pesos/reps digitados antes de marcar
+    st.setRows.forEach(rw => { rw.done = true; });
+    $$('#m-setrows .set-done').forEach(b => b.classList.add('on'));
+    st.doneSets = st.setRows.map(x => !!x.done);
+    S.draft.entries[i] = st; saveDraft(); // volume/recorde leem do rascunho salvo
   });
   $$('#m-setrows .set-done').forEach(b => b.addEventListener('click', () => {
     const k = +b.dataset.k, rw = st.setRows[k];
