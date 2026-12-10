@@ -568,7 +568,7 @@ const bodyRenderCache = {};
 /* tintOf: nome-da-figura -> [r,g,b] (recuperação) OU Set de
    nomes acesos (músculo do dia, vermelho do FIGURE_SKSL). */
 function renderBodyFigure(side, tintOf, litSet) {
-  const key = side + '|' + (litSet
+  const key = 'v2|' + side + '|' + (litSet
     ? 'lit:' + [...litSet].sort().join(',')
     : 'tint:' + Object.keys(tintOf).sort().map(k => k + '=' + tintOf[k].join('.')).join(','));
   if (bodyRenderCache[key]) return Promise.resolve(bodyRenderCache[key]);
@@ -576,56 +576,33 @@ function renderBodyFigure(side, tintOf, litSet) {
     const bd = base.data, gd = grp.data;
     const out = new ImageData(w, h);
     const od = out.data;
-    const giAt = (x, y) => {
-      if (x < 0 || y < 0 || x >= w || y >= h) return -1;
-      const i = (y * w + x) * 4;
+    for (let i = 0; i < bd.length; i += 4) {
+      const alpha = bd[i+3];
+      if (!alpha) continue; /* fora da silhueta: transparente */
+      const lum = (0.35 * bd[i] + 0.5 * bd[i+1] + 0.15 * bd[i+2]) / 255;
       const gi = BODY2_BY_RGB[(gd[i] << 16) | (gd[i+1] << 8) | gd[i+2]];
-      return gi === undefined ? -1 : gi;
-    };
-    const crossOther = (x, y, gi, d) =>
-      giAt(x+d,y) !== gi || giAt(x-d,y) !== gi || giAt(x,y+d) !== gi || giAt(x,y-d) !== gi;
-    const crossOtherMuscle = (x, y, gi, d) => {
-      const a = giAt(x+d,y); if (a >= 0 && a !== gi) return true;
-      const b = giAt(x-d,y); if (b >= 0 && b !== gi) return true;
-      const c = giAt(x,y+d); if (c >= 0 && c !== gi) return true;
-      const e = giAt(x,y-d); if (e >= 0 && e !== gi) return true;
-      return false;
-    };
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4;
-        const lum = (0.35 * bd[i] + 0.5 * bd[i+1] + 0.15 * bd[i+2]) / 255;
-        const gi = giAt(x, y);
-        const name = gi >= 0 ? BODY2_GROUP_NAMES[gi] : null;
-        if (litSet) {
-          if (name && litSet.has(name)) {
-            const sh = 0.30 + 1.05 * lum;
-            od[i]   = Math.min(255, 255 * sh);
-            od[i+1] = Math.min(255, 255 * 0.17647 * sh);
-            od[i+2] = Math.min(255, 255 * 0.25490 * sh);
-            od[i+3] = 242;
-            continue;
-          }
-        } else if (name && tintOf[name]) {
-          let nearOther = 99;
-          if (crossOther(x, y, gi, 1)) nearOther = 1;
-          else if (crossOther(x, y, gi, 2)) nearOther = 2;
-          else if (crossOther(x, y, gi, 3)) nearOther = 3;
-          if (nearOther <= 2 && crossOtherMuscle(x, y, gi, 2)) {
-            od[i] = 5; od[i+1] = 5; od[i+2] = 6; od[i+3] = 255; /* calha #050506 */
-            continue;
-          }
-          const f = Math.min(1, Math.max(0.5, 0.30 + 1.05 * lum));
-          const t = tintOf[name];
-          od[i] = Math.min(255, t[0] * f);
-          od[i+1] = Math.min(255, t[1] * f);
-          od[i+2] = Math.min(255, t[2] * f);
-          od[i+3] = 255;
-          continue;
-        }
-        /* base sem tingir: alfa sai da luminância (shader) */
+      const name = gi === undefined ? null : BODY2_GROUP_NAMES[gi];
+      /* Sombreamento pela luminância da arte: a linha escura entre
+         músculos (lum baixa) vira tint escuro, o ventre (lum média)
+         vira a cor cheia e o brilho clareia — o contorno do desenho
+         sobrevive ao tingimento, igual ao KORPUS. */
+      const f = Math.min(1.12, Math.max(0.16, 0.22 + 1.35 * lum));
+      if (litSet && name && litSet.has(name)) {
+        od[i]   = Math.min(255, 255 * f);
+        od[i+1] = Math.min(255, 255 * 0.17647 * f);
+        od[i+2] = Math.min(255, 255 * 0.25490 * f);
+        od[i+3] = alpha;
+      } else if (!litSet && name && tintOf[name]) {
+        const t = tintOf[name];
+        od[i] = Math.min(255, t[0] * f);
+        od[i+1] = Math.min(255, t[1] * f);
+        od[i+2] = Math.min(255, t[2] * f);
+        od[i+3] = alpha;
+      } else {
+        /* sem tingir: o cinza detalhado da arte, com o alfa dela —
+           é isso que mantém as linhas no fundo claro */
         od[i] = bd[i]; od[i+1] = bd[i+1]; od[i+2] = bd[i+2];
-        od[i+3] = Math.min(255, lum * 0.88 * 255);
+        od[i+3] = alpha;
       }
     }
     const cv = document.createElement('canvas');
@@ -640,9 +617,9 @@ function renderBodyFigure(side, tintOf, litSet) {
   });
 }
 /* HTML das duas figuras; hydrateBodyFigures pinta os <img>. */
-function bodyFiguresHTML(attrs) {
+function bodyFiguresHTML(attrs, noCaption) {
   const fig = (side, label) =>
-    `<figure class="bodyfig"><figcaption>${label}</figcaption>` +
+    `<figure class="bodyfig">${noCaption ? '' : `<figcaption>${label}</figcaption>`}` +
     `<img class="bodyfig-img" data-bodyfig="${side}" ${attrs} alt="Boneco anatômico — ${label.toLowerCase()}"></figure>`;
   return `<div class="bodyfigs">${fig('front', 'Frente')}${fig('back', 'Costas')}</div>`;
 }
@@ -702,18 +679,151 @@ function recoveryCard() {
       <span><i style="background:#f5a524"></i>recuperando</span>
       <span><i style="background:#22c55e"></i>pronto</span></div></div>`;
 }
-function planMapCard() {
+
+/* ===== ABA PLANO — igual à do KORPUS, nas cores do Navy =====
+   Classificador de exercício (RULES do classifier.ts da c38,
+   mesma ordem), composição de séries do dia (dayMuscleComposition
+   + compositionLines do hoje.ts: parceiro do super-set entra com
+   as mesmas séries; até 3 linhas, 4+ grupos viram "Outros") e
+   tempo estimado (estimateDayMinutes: séries × 2,5 min,
+   arredondado de 5 em 5). */
+const EX_RULES = [
+  [/triceps|testa|corda|frances|mergulho|coice.*triceps|rope extension/, 'Tríceps'],
+  [/rosca inversa|punho|antebraco|wrist|hand squeeze/, 'Antebraço'],
+  [/leg curl|nordic|hamstring|romanian|\brdl\b/, 'Posterior'],
+  [/crucifixo inverso/, 'Ombros'],
+  [/rosca|biceps|curl/, 'Bíceps'],
+  [/supino|crucifixo|flexao|fly|peck|crossover|voador|chest|bench press|pullover|pull over|incline dumbbell|decline dumbbell|incline press|decline press/, 'Peito'],
+  [/remada|puxada|pull ?down|pulldown|barra fixa|chin.?up|pull.?up|deadlift|levantamento terra|hiperextensao|serrote|cavalinho|back extension|extensao de coluna|\brow\b|rowing/, 'Costas'],
+  [/desenvolvimento|military|arnold|elevacao lateral|elevacao frontal|lateral raise|front raise|face ?pull|crucifixo inverso|encolhimento|trapezio|ombro|shrug|shoulder press|overhead press/, 'Ombros'],
+  [/agachamento|squat|leg press|cadeira extensora|extensora|leg extension|adutor|aducao|afundo|avanco|lunge|hack|sumo/, 'Quadríceps'],
+  [/stiff|flexora|mesa flexora|leg curl|romeno|good.?morning|nordic|hamstring/, 'Posterior'],
+  [/hip thrust|ponte de gluteo|gluteo|abdutor|abducao|hip lift|glute bridge|elevacao pelvica|kickback/, 'Glúteos'],
+  [/panturrilha|calf|gemeos|soleo/, 'Panturrilha'],
+  [/pescoco|neck/, 'Ombros'],
+  [/serrat/, 'Peito'],
+  [/abdominal|prancha|plank|crunch|\babs\b|infra|supra|sit ?up|heel|obliquo|side bend|twist|pallof|wheel|roller|knee raise|leg raise|v ?up/, 'Abdômen'],
+];
+const PAREN_HINTS = [
+  [/biceps/, 'Bíceps'], [/triceps/, 'Tríceps'], [/peito|peitoral/, 'Peito'],
+  [/costas|dorsal/, 'Costas'], [/ombro|deltoide/, 'Ombros'],
+  [/quadriceps/, 'Quadríceps'], [/posterior/, 'Posterior'],
+  [/gluteo/, 'Glúteos'], [/panturrilha/, 'Panturrilha'],
+  [/abdomen|abdominal/, 'Abdômen'],
+];
+function primaryMuscleOf(name) {
+  const n = String(name || '');
+  const open = n.lastIndexOf('('), close = n.lastIndexOf(')');
+  if (open >= 0 && close > open) {
+    const hint = normName(n.substring(open + 1, close));
+    for (const [re, g] of PAREN_HINTS) if (re.test(hint)) return g;
+  }
+  const t = normName(n);
+  if (!t) return null;
+  for (const [re, g] of EX_RULES) if (re.test(t)) return g;
+  return null;
+}
+const plannedSetsOf = ex => { const v = parseInt(ex && ex.sets, 10); return isNaN(v) ? 3 : v; };
+const dayPlannedSets = d => (d.exercises || []).reduce((a, ex) => a + plannedSetsOf(ex), 0);
+function estimateDayMinutes(d) {
+  const sets = dayPlannedSets(d);
+  return sets <= 0 ? 0 : Math.max(5, Math.round((sets * 2.5) / 5) * 5);
+}
+function dayComposition(d) {
+  const counts = new Map();
+  const add = (name, sets) => {
+    const g = primaryMuscleOf(name);
+    if (g) counts.set(g, (counts.get(g) || 0) + sets);
+  };
+  (d.exercises || []).forEach(ex => {
+    const sets = parseInt(ex.sets, 10);
+    const w = isNaN(sets) ? 1 : sets;
+    add(ex.nameA, w);
+    const m = /^super-?set com (.+)$/i.exec(String(ex.technique || '').trim());
+    if (m) add(m[1].trim(), w);
+  });
+  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  const total = sorted.reduce((a, [, n]) => a + n, 0);
+  if (!total) return { total: 0, lines: [] };
+  const head = sorted.length <= 3 ? sorted : sorted.slice(0, 2);
+  const lines = head.map(([group, sets]) => ({ group, sets, frac: sets / total, other: false }));
+  if (sorted.length > 3) {
+    const rest = sorted.slice(2).reduce((a, [, n]) => a + n, 0);
+    lines.push({ group: 'Outros', sets: rest, frac: rest / total, other: true });
+  }
+  return { total, lines };
+}
+/* grupos acesos na figura do dia: primários dos exercícios
+   (planDayGroups do KORPUS); sem nenhum, cai pro rótulo do dia */
+function planDayLitGroups(d) {
+  const out = [];
+  (d.exercises || []).forEach(ex => {
+    const g = primaryMuscleOf(ex.nameA) || primaryMuscleOf(ex.nameB);
+    if (g && !out.includes(g)) out.push(g);
+  });
+  return out.length ? out : mmapExpand(muscleGroupsOf(dayLabel(d))).map(figName);
+}
+function dayRestLabel(d) {
+  const counts = {};
+  (d.exercises || []).forEach(ex => {
+    const v = parseInt(ex.rest, 10);
+    if (isNaN(v) || v <= 0) return;
+    const min = v > 10 ? Math.round(v / 60) : v;
+    counts[min] = (counts[min] || 0) + 1;
+  });
+  const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] + ' min' : '3 min';
+}
+
+function planTabHTML() {
   const days = S.plan.days;
-  if (!days.length) return '';
+  if (!days.length) return '<div class="card"><h3>Meu plano</h3><div class="sub">Nenhum dia no plano ainda — toque em Editar.</div></div>';
   if (S.planMapIdx == null || S.planMapIdx >= days.length) S.planMapIdx = Math.min(S.todayIdx || 0, days.length - 1);
   const sel = days[S.planMapIdx];
-  const lit = mmapExpand(muscleGroupsOf(dayLabel(sel))).map(figName);
+  const totEx = days.reduce((a, d) => a + d.exercises.length, 0);
+  const totSets = days.reduce((a, d) => a + dayPlannedSets(d), 0);
+  const perDay = Math.round(totSets / days.length);
+  const todayBadge = '<span class="plan-hoje">HOJE</span>';
   const chips = days.map((d, i) =>
-    `<button type="button" class="mmap-chip ${i === S.planMapIdx ? 'on' : ''}" data-planmap="${i}">${esc(d.day)}</button>`).join('');
-  return `<div class="card"><h3>🗺️ Músculo do dia</h3>
-    <div class="mmap-chips">${chips}</div>
-    ${bodyFiguresHTML(`data-lit="${lit.join(',')}"`)}
-    <div class="sub" style="text-align:center;margin-top:6px"><b>${esc(dayLabel(sel))}</b> — em vermelho, o músculo que esse plano trabalha.</div></div>`;
+    `<span class="plan-chip-wrap">${i === S.todayIdx ? todayBadge : ''}` +
+    `<button type="button" class="plan-chip ${i === S.planMapIdx ? 'on' : ''}" data-planmap="${i}">${esc(d.day)}</button></span>`).join('');
+  const lit = planDayLitGroups(sel).join(',');
+  const exList = sel.exercises.map((ex, ei) =>
+    `<div class="plan-ex-row"><span class="plan-ex-num">${ei + 1}</span>
+      <span class="plan-ex-txt"><b>${esc(ex.nameA)}</b>
+      <small>${esc(ex.sets || '')} × ${esc(ex.reps || '')}${ex.technique ? ' · ' + esc(ex.technique) : ''}</small></span>
+      <button class="yt-btn" data-ytday="${S.planMapIdx}" data-ytex="${ei}" title="Ver vídeo no YouTube">▶️</button>${ex.custom_video ? '<span title="Você tem um vídeo próprio">📹</span>' : ''}</div>`).join('');
+  const barColors = ['var(--navy)', 'var(--gold)', '#7fb3d9'];
+  const minis = days.map((d, i) => {
+    const comp = dayComposition(d);
+    const lines = comp.lines.map((l, ci) =>
+      `<div class="plan-comp-line"><span class="plan-comp-name ${ci === 0 ? 'strong' : ''}">${esc(l.group)}</span>
+        <span class="plan-comp-track"><span class="plan-comp-fill" style="width:${Math.max(3, l.frac * 100).toFixed(1)}%;background:${barColors[ci]}"></span></span>
+        <span class="plan-comp-sets ${ci === 0 ? 'strong' : ''}">${l.sets}</span></div>`).join('');
+    return `<button type="button" class="plan-mini ${i === S.planMapIdx ? 'on' : ''}" data-planmap="${i}">
+      <span class="plan-mini-title"><b>${esc(dayLabel(d))}</b>${i === S.todayIdx ? todayBadge : ''}</span>
+      <span class="plan-mini-showing">${i === S.planMapIdx ? 'Em exibição' : ''}</span>
+      <span class="plan-mini-fig">${bodyFiguresHTML(`data-lit="${planDayLitGroups(d).join(',')}"`, true)}</span>
+      <span class="plan-comp-head">DISTRIBUIÇÃO DAS SÉRIES</span>
+      <span class="plan-comp-sum"><b>${comp.total || dayPlannedSets(d)} séries</b> · ~${estimateDayMinutes(d)} min</span>
+      ${lines}</button>`;
+  }).join('');
+  return `<div class="plan-head"><h3>${esc(S.plan.name || 'Rotação A–F')}</h3></div>
+  <div class="card plan-nums">
+    <div><span class="plan-num-ic">📅</span><b>${days.length}</b><small>dias</small></div>
+    <div><span class="plan-num-ic">☰</span><b>${totEx}</b><small>exercícios</small></div>
+    <div><span class="plan-num-ic">🏋️</span><b>${totSets}</b><small>séries (~${perDay}/dia)</small></div>
+  </div>
+  <div class="plan-chips">${chips}</div>
+  <div class="card plan-big" id="plan-big">
+    <div class="plan-big-head"><h3>${esc(dayLabel(sel))}</h3>${S.planMapIdx === S.todayIdx ? todayBadge : ''}</div>
+    <div class="sub">${sel.exercises.length} exercícios · descanso padrão ${dayRestLabel(sel)}</div>
+    <div class="plan-big-fig">${bodyFiguresHTML(`data-lit="${lit}"`, true)}</div>
+    ${exList}
+  </div>
+  <div class="plan-todos">TODOS OS DIAS</div>
+  <div class="plan-minis">${minis}</div>
+  <div class="sub" style="text-align:center;margin-top:10px">O plano pode ser atualizado a qualquer momento — ex: a cada 3 meses. Toque em Editar plano.</div>`;
 }
 
 function renderHoje() {
@@ -2926,20 +3036,12 @@ function calDayList(byDate) {
 /* ================= PLANO ================= */
 function renderPlano() {
   const days = S.plan.days;
-  let h = `<div class="card"><div class="day-head"><h3>${esc(S.plan.name || 'Meu plano')}</h3>
-    ${S.editPlan?'<span class="badge gold">editando</span>':''}</div>`;
-  if (!S.editPlan) h = planMapCard() + h;
+  let h;
   if (!S.editPlan) {
-    days.forEach((d, di) => {
-      h += `<div class="section-title">${esc(dayLabel(d))}</div>`;
-      d.exercises.forEach((ex, ei) => {
-        h += `<div class="kv"><span><b>${esc(ex.nameA)}</b><br>
-          <small style="color:var(--muted)">B: ${esc(ex.nameB||'—')} • ${esc(ex.sets||'')}× ${esc(ex.reps||'')} • ${esc(ex.technique||'')}</small></span>
-          <button class="yt-btn" data-ytday="${di}" data-ytex="${ei}" title="Ver vídeo no YouTube">▶️</button>${ex.custom_video?'<span title="Você tem um vídeo próprio">📹</span>':''}</div>`;
-      });
-    });
-    h += `</div><div class="sub" style="text-align:center">O plano pode ser atualizado a qualquer momento — ex: a cada 3 meses. Toque em Editar.</div>`;
+    h = planTabHTML();
   } else {
+    h = `<div class="card"><div class="day-head"><h3>${esc(S.plan.name || 'Meu plano')}</h3>
+    <span class="badge gold">editando</span></div>`;
     h += `<label class="lbl">Nome do plano</label><input id="p-name" value="${esc(S.plan.name||'')}">`;
     days.forEach((d, di) => {
       h += `<div class="section-title">${esc(d.day)} <button class="btn small danger" data-delday="${di}" style="display:inline-block">remover dia</button></div>
@@ -2978,7 +3080,7 @@ function renderPlano() {
   }
   $('#plano-content').innerHTML = h;
   hydrateBodyFigures($('#plano-content'));
-  $$('#plano-content .mmap-chip').forEach(b => b.addEventListener('click', () => { S.planMapIdx = +b.dataset.planmap; renderPlano(); }));
+  $$('#plano-content [data-planmap]').forEach(b => b.addEventListener('click', () => { const fromMini = b.classList.contains('plan-mini'); S.planMapIdx = +b.dataset.planmap; renderPlano(); if (fromMini) { const el = $('#plan-big'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }));
   $$('#plano-content .yt-btn').forEach(b => b.addEventListener('click', () => {
     const ex = S.plan.days[+b.dataset.ytday].exercises[+b.dataset.ytex];
     window.open(ytUrlFor(ex, 'A'), '_blank');
