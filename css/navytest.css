@@ -101,3 +101,40 @@
 @media (prefers-reduced-motion: reduce) {
   .nt-pill-track > div { transition: none; }
 }
+
+/* Meu ciclo (CURSO-02): grade das 5 semanas do curso + detalhe do dia,
+   mesma pele marinho/dourado da aba */
+.nt-cycle-title { color: #f2b632; font-size: 17px; margin: 4px 0 6px; }
+.nt-cycle-week { background: #10294f; border: 1px solid #1f5c9e; border-radius: 14px;
+  padding: 6px 12px 10px; margin-bottom: 12px; }
+.nt-cycle-week.current { border-color: #c9a227; box-shadow: 0 0 0 1px #c9a227; }
+.nt-cycle-week summary { cursor: pointer; color: #f2b632; font-weight: 800; font-size: 15px;
+  letter-spacing: .04em; text-transform: uppercase; padding: 8px 0; }
+.nt-cycle-week summary small { color: #9db8d6; font-weight: 600; text-transform: none;
+  letter-spacing: 0; font-size: 12px; }
+.nt-cycle-day { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  background: #0d2450; border: 1px solid #1f5c9e; border-radius: 10px; padding: 10px 12px;
+  margin-top: 8px; color: #eef3f9; font-family: inherit; cursor: pointer; }
+.nt-cycle-day.state-today { border-color: #f2b632; box-shadow: 0 0 0 1px #f2b632; }
+.nt-cycle-day.state-done { border-color: #1f9d63; }
+.nt-cycle-day.state-rest, .nt-cycle-day.state-future { opacity: .75; }
+.nt-cycle-date { flex: none; display: flex; flex-direction: column; min-width: 58px; }
+.nt-cycle-date b { color: #fff; font-size: 15px; }
+.nt-cycle-date small { color: #9db8d6; font-size: 11px; }
+.nt-cycle-main { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.nt-cycle-main b { font-size: 14px; color: #eef3f9; }
+.nt-cycle-main small { color: #9db8d6; font-size: 12px; }
+.nt-cycle-state { flex: none; font-size: 11px; font-weight: 700; color: #9db8d6;
+  border: 1px solid #1f5c9e; border-radius: 999px; padding: 3px 8px; }
+.state-today .nt-cycle-state { color: #231600; background: #f2b632; border-color: #f2b632; }
+.state-done .nt-cycle-state { color: #7ee2a8; border-color: #1f9d63; }
+.nt-cycle-ex { display: flex; align-items: center; gap: 10px; padding: 10px 0;
+  border-bottom: 1px solid #1f5c9e; }
+.nt-cycle-ex:last-of-type { border-bottom: 0; }
+.nt-cycle-ex-main { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.nt-cycle-ex-main b { color: #eef3f9; font-size: 15px; }
+.nt-cycle-ex-main small { color: #9db8d6; font-size: 13px; }
+.nt-cycle-video { flex: none; background: #e05260; color: #fff; text-decoration: none;
+  font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 8px; }
+.nt-cycle-day:focus-visible, .nt-cycle-week summary:focus-visible {
+  outline: 3px solid #ffdf6e; outline-offset: 2px; }
