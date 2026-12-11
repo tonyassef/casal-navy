@@ -1,4 +1,4 @@
-// Cache local fase 1 (v126): getLogs/getPlan abrem do guardado
+// Cache local fase 1 (v127): getLogs/getPlan abrem do guardado
 // (localStorage) e atualizam atrás — SWR 1:1 com o Expo.
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -25,7 +25,7 @@ test('salvar treino/plano carimba o guardado (invalidação)', () => {
   assert.match(store, /c\.planAt = Date\.now\(\);/);
 });
 
-test('versão v126 no SW e na Conta', () => {
-  assert.match(sw, /const CACHE = 'casal-navy-v126';/);
-  assert.match(app, /APP_VERSION = 'v126'/);
+test('versão v127 no SW e na Conta', () => {
+  assert.match(sw, /const CACHE = 'casal-navy-v127';/);
+  assert.match(app, /APP_VERSION = 'v127'/);
 });
