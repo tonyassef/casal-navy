@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v122'; // exibida na tela Conta
+const APP_VERSION = 'v123'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },

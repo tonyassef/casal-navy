@@ -34,6 +34,20 @@
     return cut.trim() + '…';
   }
 
+  // Mensagem do Chat -> post-it: a do parceiro leva a autoria na
+  // frente (quem cola é quem fixa, mas a frase é de quem escreveu).
+  function noteToPostIt(text, authorName, mine) {
+    var t = cleanText(text);
+    if (!t) return '';
+    if (mine || !authorName) return toPostItText(t);
+    return toPostItText(authorName + ': \u201c' + t + '\u201d');
+  }
+  // Já está no Mural? (mesmo texto de post-it) — não duplica.
+  function alreadyOnMural(posts, text) {
+    var t = cleanText(text);
+    return (posts || []).some(function (p) { return cleanText(p.text) === t; });
+  }
+
   function byNewest(posts) {
     return (posts || []).slice().sort(function (a, b) {
       return new Date(b.created_at) - new Date(a.created_at);
@@ -80,6 +94,7 @@
   var MuralCore = {
     MAX_TEXT: MAX_TEXT, VISIBLE: VISIBLE,
     cleanText: cleanText, validatePost: validatePost, toPostItText: toPostItText,
+    noteToPostIt: noteToPostIt, alreadyOnMural: alreadyOnMural,
     byNewest: byNewest, visibleFor: visibleFor, split: split,
     toggleReaction: toggleReaction, reactionList: reactionList,
     dailyPick: dailyPick,

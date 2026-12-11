@@ -149,9 +149,9 @@ html = els['#recados-content'].innerHTML;
 assert.match(html, /post-it numero 0/, 'post-it mais novo visível');
 assert.match(html, /Arquivo \(2 post-its/, 'mais antigos vão pro Arquivo recolhido');
 assert.match(html, /\+ Novo post-it/, 'rodapé do Mural');
-assert.match(html, /id="goto-guardados"/, 'Guardados é link no fim do Mural');
+assert.match(html, /id="goto-guardados"/, 'Guardados é link no topo do Mural (v123)');
 assert.match(html, /data-mural-react="mp0"/, 'reação só emoji no post-it');
-assert.ok(html.indexOf('goto-guardados') > html.indexOf('post-it numero 0'), 'link depois dos post-its');
+assert.ok(html.indexOf('goto-guardados') < html.indexOf('post-it numero 0'), 'link antes dos post-its (v123: dono não achava no fim)');
 
 // mural aguardando ativação: erro honesto, sem fingir
 run(`S.muralState = 'unavailable'; S.mural = []; renderRecados()`);
