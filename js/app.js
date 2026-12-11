@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v123'; // exibida na tela Conta
+const APP_VERSION = 'v125'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -3562,7 +3562,7 @@ function recMeta() {
   if (!S.meta.recados) {
     let local = null;
     try { local = JSON.parse(localStorage.getItem('cn_recados_meta_' + myId()) || 'null'); } catch (e) {}
-    S.meta.recados = local || { saved: [], pinned: null, opened: [], pushOpened: [], muted: false, hiddenMural: [] };
+    S.meta.recados = local || { saved: [], pinned: null, opened: [], pushOpened: [], muted: false, hiddenMural: [], seen: [] };
   }
   const r = S.meta.recados;
   r.saved = r.saved || []; r.opened = r.opened || []; r.pushOpened = r.pushOpened || [];
@@ -3570,6 +3570,10 @@ function recMeta() {
   // meta do próprio perfil (profiles.meta.recados, já sincroniza) com
   // espelho local por usuário via persistRecMeta. O outro nunca vê.
   r.hiddenMural = r.hiddenMural || [];
+  // v124: recado dispensado/lido mora na meta do perfil (servidor,
+  // por usuário) — só no aparelho ele voltava ao reinstalar/trocar
+  // de app (print do dono 10/12). cn_notes_seen local vira espelho.
+  r.seen = Array.isArray(r.seen) ? r.seen.map(String) : [];
   if (r.muted === undefined) r.muted = false;
   if (r.pinned === undefined) r.pinned = null;
   return r;
@@ -5179,14 +5183,26 @@ async function postWinCard(data) {
 /* ---- banner do último recado no Hoje + controle de lido ---- */
 const SEEN_KEY = 'cn_notes_seen';
 function seenNotes() {
-  try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); }
-  catch (e) { return new Set(); }
+  // União servidor (meta.recados.seen, sobrevive a reinstalar e vale
+  // web+app) + espelho local antigo deste aparelho.
+  const s = new Set(recMeta().seen);
+  try { (JSON.parse(localStorage.getItem(SEEN_KEY) || '[]') || []).forEach(id => s.add(String(id))); }
+  catch (e) {}
+  return s;
 }
 function markNoteSeen(id) {
+  const sid = String(id);
   try {
-    const s = seenNotes(); s.add(String(id));
+    const s = seenNotes(); s.add(sid);
     localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-200)));
   } catch (e) {}
+  // Grava no servidor (debounce do persistRecMeta): dispensar o
+  // banner ou ler na conversa nunca mais ressuscita o recado.
+  const r = recMeta();
+  if (!r.seen.includes(sid)) {
+    r.seen = r.seen.concat(sid).slice(-200);
+    persistRecMeta();
+  }
 }
 function firstUnseenNote() {
   const seen = seenNotes();
