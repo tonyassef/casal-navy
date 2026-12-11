@@ -25,7 +25,7 @@ test('salvar treino/plano carimba o guardado (invalidação)', () => {
   assert.match(store, /c\.planAt = Date\.now\(\);/);
 });
 
-test('versão v128 no SW e na Conta', () => {
-  assert.match(sw, /const CACHE = 'casal-navy-v128';/);
-  assert.match(app, /APP_VERSION = 'v128'/);
+test('versão v129 no SW e na Conta', () => {
+  assert.match(sw, /const CACHE = 'casal-navy-v129';/);
+  assert.match(app, /APP_VERSION = 'v129'/);
 });

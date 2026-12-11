@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v128'; // exibida na tela Conta
+const APP_VERSION = 'v129'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -1270,7 +1270,7 @@ function renderHoje() {
   const exDoneCount = exStates.filter(s => s.complete).length;
   const exPct = d.exercises.length ? Math.round(100 * exDoneCount / d.exercises.length) : 0;
   const nextIdx = exStates.findIndex(s => !s.complete);
-  h += `<div class="ex-list-head"><span>🏋️ <b>${exDoneCount} de ${d.exercises.length} exercícios</b></span><b>${exPct}%</b></div>
+  h += `<div class="exec-panel"><div class="ex-list-head"><span>🏋️ <b>${exDoneCount} de ${d.exercises.length} exercícios</b></span><b>${exPct}%</b></div>
     <div class="ex-list-bar"><span style="width:${exPct}%;background:${rgbCss(progressRgbAt(exPct / 100))}"></span></div>`;
   d.exercises.forEach((ex, i) => {
     const { st, name, total, done: doneSets, complete: done } = exStates[i];
@@ -1309,7 +1309,7 @@ function renderHoje() {
     ? { done: true, machine: savedCardio.machine || '', minutes: savedCardio.minutes } : {});
   const fa = (isDraftDay && draft.abs) || (savedAbs
     ? { done: true, exercise: savedAbs.exercise || '', sets: savedAbs.sets } : {});
-  h += `<div class="card"><h3>Finalização 🏁</h3>
+  h += `<div class="card fin-card"><h3>Finalização 🏁</h3>
     <label class="lbl">Cardio</label>
     <div class="row2">
       <select id="f-cardio-done">
@@ -1338,7 +1338,7 @@ function renderHoje() {
     <label class="lbl">Foto do treino 📸</label>
     <div class="row2"><div><button class="btn" id="f-photo">📸 Adicionar foto do treino</button></div></div>
     <div id="f-photos" class="mini-thumbs"></div>
-  </div>`;
+  </div></div>`;
   h += navyFechamentoCard(navy, d);
   h += `<button class="btn primary" id="btn-finish">Concluir treino ✓</button>
         <button class="btn spotify" id="btn-spotify">🎵 Tocar playlist de treino</button>

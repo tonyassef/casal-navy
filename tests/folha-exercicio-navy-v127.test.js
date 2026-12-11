@@ -28,7 +28,7 @@ test('séries separadas em cartão marinho, feito verde', () => {
   assert.match(css, /\.set-done\.on\{background:var\(--ok\)/);
 });
 
-test('versão v128 no SW e na Conta', () => {
-  assert.match(sw, /const CACHE = 'casal-navy-v128';/);
-  assert.match(app, /APP_VERSION = 'v128'/);
+test('versão v129 no SW e na Conta', () => {
+  assert.match(sw, /const CACHE = 'casal-navy-v129';/);
+  assert.match(app, /APP_VERSION = 'v129'/);
 });

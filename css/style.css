@@ -1237,3 +1237,44 @@ input[type="file"]{font-size:14px;}
 .prefill-note{color:var(--gold-l);background:#0b2a4a;border:1px solid var(--gold);}
 .pr-calm{color:#fff;background:#0b2a4a;border:1px solid var(--gold);}
 .ss-head{color:#fff;}
+
+/* ===== v129 (ordem do dono 11/12): EXECUÇÃO inteira no painel
+   marinho — lista de exercícios + Finalização no padrão KORPUS
+   traduzido Navy, igual à folha (v128) e ao Expo. Não é mais a
+   tela simples azul-claro atrás da folha completa. ===== */
+.exec-panel{background:#061c33;border:1.5px solid var(--gold-l);border-radius:18px;
+  padding:14px;margin-bottom:12px;box-shadow:0 4px 14px rgba(6,28,51,.45);}
+.exec-panel .ex-list-head{color:#fff;margin:2px 2px 8px;}
+.exec-panel .ex-list-head>b{color:var(--gold-l);}
+.exec-panel .ex-list-bar{background:#123a63;border:1px solid rgba(122,167,199,.45);}
+.exec-panel .ex{background:#0b2a4a;border:1px solid rgba(122,167,199,.45);
+  border-radius:16px;box-shadow:0 3px 8px rgba(0,0,0,.35);}
+.exec-panel .ex.done{background:rgba(31,157,99,.22);border:1.5px solid var(--gold-l);}
+.exec-panel .ex.next{box-shadow:0 0 0 1.5px var(--gold-l),0 3px 8px rgba(0,0,0,.35);}
+.exec-panel .ex .num{background:#123a63;color:var(--gold-l);
+  border:1px solid var(--gold-l);box-shadow:0 2px 6px rgba(0,0,0,.35);}
+.exec-panel .ex.done .num{background:var(--ok);color:#fff;border-color:var(--ok);}
+.exec-panel .ex-fig{border:1.5px solid var(--gold-l);background:#eaf5fd;
+  box-shadow:0 0 8px rgba(242,182,50,.35);}
+.exec-panel .ex .info b{color:#fff;}
+.exec-panel .ex-muscle{border:1.5px solid var(--gold-l);color:var(--gold-l);background:#123a63;}
+.exec-panel .ex-sets{color:#a8c4de;}
+.exec-panel .ex .w{color:var(--gold-l);}
+.exec-panel .ex-start{color:var(--gold-l);}
+.exec-panel .ex-tech{background:#123a63;box-shadow:0 2px 6px rgba(0,0,0,.35);}
+.exec-panel .ex-tech.rest{color:#f2b632;border-color:#d9931e;}
+.exec-panel .ex-tech.drop{color:#e1a7f2;border-color:#ab47bc;}
+.exec-panel .ex-tech.super{color:#8fd3f7;border-color:#29b6f6;}
+.exec-panel .ex-tech.other{color:#fff;border-color:rgba(122,167,199,.45);}
+.exec-panel .ex .chev{color:#a8c4de;}
+.exec-panel .ex-seg{background:#123a63;border:1px solid rgba(122,167,199,.45);}
+.exec-panel .fin-card{background:#0b2a4a;border:1px solid rgba(122,167,199,.45);
+  border-radius:16px;box-shadow:0 3px 8px rgba(0,0,0,.35);color:#fff;margin-bottom:0;}
+.exec-panel .fin-card h3{color:var(--gold-l);}
+.exec-panel .fin-card .lbl{color:#a8c4de;}
+.exec-panel .fin-card .sub{color:#a8c4de;}
+.exec-panel .fin-card select,.exec-panel .fin-card input{background:#123a63;color:#fff;
+  border:1px solid rgba(122,167,199,.45);border-radius:10px;}
+.exec-panel .fin-card select:focus,.exec-panel .fin-card input:focus{border-color:var(--gold-l);}
+.exec-panel .fin-card .btn{background:#123a63;color:var(--gold-l);
+  border:1px solid rgba(122,167,199,.45);box-shadow:0 2px 6px rgba(0,0,0,.35);}

@@ -24,5 +24,5 @@ test('seen na meta do perfil: dispensar grava no servidor', () => {
 });
 
 test('SW v124', () => {
-  assert.match(fs.readFileSync('sw.js', 'utf8'), /casal-navy-v128/);
+  assert.match(fs.readFileSync('sw.js', 'utf8'), /casal-navy-v129/);
 });
