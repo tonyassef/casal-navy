@@ -516,6 +516,34 @@ const Store = {
 
   async getPlan() {
     if (this.mode === 'cloud') {
+      // Cache local fase 1 (SWR, 1:1 com o Expo): plano guardado
+      // abre na hora; atualização roda atrás se passou de 5 min.
+      const c0 = this._cache();
+      if (c0 && c0.plan && c0.plan.days) {
+        if (Date.now() - (c0.planAt || 0) > 5 * 60 * 1000 && !this._planRefreshing) {
+          this._planRefreshing = true;
+          this._getPlanRemote().catch(() => {}).finally(() => { this._planRefreshing = false; });
+        }
+        const pl = JSON.parse(JSON.stringify(c0.plan));
+        if (pl.id) this._applyPlanPatch(pl);
+        return pl;
+      }
+      return this._getPlanRemote();
+    }
+    const d = this._data();
+    if (!d.plan) { d.plan = this._freshPlan(); this._saveData(d); this._tplStampSet(PLAN_TPL_V); }
+    else if (this._needsTplMigrate(d.plan)) {
+      const keepId = d.plan.id;
+      d.plan = this._freshPlan();
+      if (keepId) d.plan.id = keepId;
+      this._saveData(d); this._tplStampSet(PLAN_TPL_V);
+    }
+    if (this._applyPlanPatch(d.plan)) this._saveData(d);
+    return d.plan;
+  },
+
+  async _getPlanRemote() {
+    if (this.mode === 'cloud') {
       try {
         const rows = await SB.sel('plans', '?user_id=eq.' + this.user.id + '&active=eq.true&select=id,name,days&limit=1');
         let pl;
@@ -534,7 +562,7 @@ const Store = {
           pl = { id: ins[0].id, name: ins[0].name, days: ins[0].days, tpl_v: f.tpl_v };
           this._tplStampSet(PLAN_TPL_V);
         }
-        this._setCache(Object.assign(this._cache() || {}, { plan: pl }));
+        this._setCache(Object.assign(this._cache() || {}, { plan: pl, planAt: Date.now() }));
         if (pl.id && this._applyPlanPatch(pl)) {
           try { await SB.upd('plans', '?id=eq.' + pl.id, { days: pl.days, updated_at: new Date().toISOString() }); } catch (e) {}
         }
@@ -565,12 +593,12 @@ const Store = {
         if (!cur.id) throw new Error('offline');
         await SB.upd('plans', '?id=eq.' + cur.id, { name: plan.name, days: plan.days, updated_at: new Date().toISOString() });
         const c = this._cache() || {};
-        c.plan = { id: cur.id, name: plan.name, days: plan.days };
+        c.plan = { id: cur.id, name: plan.name, days: plan.days }; c.planAt = Date.now();
         this._setCache(c);
       } catch (e) {
         if (!this._queueable(e)) throw e;
         const c = this._cache() || {};
-        c.plan = { name: plan.name, days: plan.days };
+        c.plan = { name: plan.name, days: plan.days }; c.planAt = Date.now();
         this._setCache(c);
         this._queueOp({ t: 'plan', plan: { name: plan.name, days: plan.days } });
         this.offlineWrite = true;
@@ -598,10 +626,31 @@ const Store = {
   },
   async getLogs() {
     if (this.mode === 'cloud') {
+      // Cache local fase 1 (SWR, 1:1 com o Expo): logs guardados
+      // abrem na hora; atualização roda atrás se passou de 60s.
+      const c0 = this._cache();
+      if (c0 && Array.isArray(c0.logs) && c0.logs.length) {
+        if (Date.now() - (c0.logsAt || 0) > 60 * 1000 && !this._logsRefreshing) {
+          this._logsRefreshing = true;
+          this._getLogsRemote().catch(() => {}).finally(() => { this._logsRefreshing = false; });
+        }
+        const logs = c0.logs.slice();
+        logs.forEach(l => this._migrateLogRows(l));
+        return logs.sort((a, b) => (b.log_date || '').localeCompare(a.log_date || ''));
+      }
+      return this._getLogsRemote();
+    }
+    const logs = (this._data().logs || []).slice();
+    logs.forEach(l => this._migrateLogRows(l));
+    return logs.sort((a, b) => (b.log_date || '').localeCompare(a.log_date || ''));
+  },
+
+  async _getLogsRemote() {
+    if (this.mode === 'cloud') {
       try {
         const rows = await SB.sel('workout_logs', '?user_id=eq.' + this.user.id + '&select=id,log_date,day_label,entries,notes,created_at&order=log_date.desc,created_at.desc&limit=2000');
         rows.forEach(l => this._migrateLogRows(l));
-        this._setCache(Object.assign(this._cache() || {}, { logs: rows }));
+        this._setCache(Object.assign(this._cache() || {}, { logs: rows, logsAt: Date.now() }));
         return rows;
       } catch (e) {
         if (!this._queueable(e)) throw e;
@@ -633,7 +682,7 @@ const Store = {
         const full = Object.assign({}, log, { id });
         const i = logs.findIndex(x => x.log_date === log.log_date);
         if (i >= 0) logs[i] = full; else logs.unshift(full);
-        c.logs = logs; this._setCache(c);
+        c.logs = logs; c.logsAt = Date.now(); this._setCache(c);
         return id;
       } catch (e) {
         if (!this._queueable(e)) throw e;
@@ -642,7 +691,7 @@ const Store = {
         log.created_at = log.created_at || new Date().toISOString();
         const i = logs.findIndex(x => x.log_date === log.log_date);
         if (i >= 0) logs[i] = log; else logs.unshift(log);
-        c.logs = logs; this._setCache(c);
+        c.logs = logs; c.logsAt = Date.now(); this._setCache(c);
         this._queueOp({ t: 'log', log: { log_date: log.log_date, day_label: log.day_label, entries: log.entries, notes: log.notes || '' } });
         this.offlineWrite = true;
         return log.id;

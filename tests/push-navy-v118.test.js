@@ -84,6 +84,6 @@ if (fs.existsSync(expoPath)) {
 // fiação web + versão v118 amarrada
 assert.ok(html.includes('js/push-core.js?v=1'));
 assert.ok(sw.includes("'js/push-core.js?v=1'"));
-assert.match(sw, /const CACHE = 'casal-navy-v125';/);
-assert.ok(html.includes('css/style.css?v=125'));
+assert.match(sw, /const CACHE = 'casal-navy-v126';/);
+assert.ok(html.includes('css/style.css?v=126'));
 console.log('push-navy-v118 ok');

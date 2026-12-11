@@ -7,7 +7,7 @@
    Agora: ativação NUNCA depende de precache, precache é leve
    (só o shell), e HTML/CSS/JS são network-first — versão nova
    entra na próxima abertura, sem depender da aba Conta. */
-const CACHE = 'casal-navy-v125';
+const CACHE = 'casal-navy-v126';
 // Só o shell leve entra no precache; imagens/áudio entram no
 // cache quando forem usados (runtime), sem travar a instalação.
 const ASSETS = [
