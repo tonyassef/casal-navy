@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v127'; // exibida na tela Conta
+const APP_VERSION = 'v128'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -1651,6 +1651,11 @@ function openExercise(i) {
     <div id="m-prbanner"></div>
     ${rowsHtml}`;
 
+  /* anatomia emoldurada igual à folha do Expo/KORPUS (v128):
+     mini boneco 62x86 com moldura dourada + Principal */
+  const _muscle = primaryMuscleOf(name) || primaryMuscleOf(ex.nameA) || primaryMuscleOf(ex.nameB);
+  const _side = _muscle && EX_BACK_GROUPS.includes(_muscle) ? 'back' : 'front';
+  const anatomyHtml = _muscle ? `<div class="sheet-anatomy"><div class="sheet-anatomy-fig"><img class="bodyfig-img" data-bodyfig="${_side}" data-lit="${esc(_muscle)}" alt="Boneco anatômico — ${esc(_muscle)} em vermelho"></div><div class="sheet-anatomy-txt"><span>Principal</span><b>${esc(_muscle)}</b></div></div>` : '';
   openModal(`
     <h3>${esc(name)}${partner ? ' <small style="color:var(--muted)">+ super-set</small>' : ''}</h3>
     <div class="sub">${esc(S.plan.days[S.todayIdx].muscle || '')}</div>
@@ -1671,6 +1676,7 @@ function openExercise(i) {
       <button type="button" class="${st.variant==='A'?'active':''}" data-v="A" aria-pressed="${st.variant==='A'}"><span class="ab-tag">Plano A</span><span class="ab-name">${esc(ex.nameA)}</span></button>
       <button type="button" class="${st.variant==='B'?'active':''}" data-v="B" aria-pressed="${st.variant==='B'}"><span class="ab-tag">Plano B</span><span class="ab-name">${esc(ex.nameB)}</span></button>
     </div>` : `<div class="plan-a-only"><span>Plano A</span><b>${esc(ex.nameA)}</b></div>`}
+    ${anatomyHtml}
     ${loadHtml}
     ${prefilled ? '<div class="prefill-note">↩ puxei o peso e as observações do seu último treino deste plano — ajusta se precisar 💪</div>' : ''}
     <div class="rest-korpus">
@@ -1687,6 +1693,7 @@ function openExercise(i) {
     <textarea id="m-notes" rows="2">${esc(st.notes)}</textarea>
     <button class="btn primary" id="m-save">Salvar</button>
     <button class="btn" id="m-close">Voltar</button>`);
+  hydrateBodyFigures($('#modal-card'));
 
   const readFields = () => {
     st.sets = $('#m-sets').value; st.reps = $('#m-reps').value; st.technique = $('#m-tech').value;

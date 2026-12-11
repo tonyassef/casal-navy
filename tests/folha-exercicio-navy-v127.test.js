@@ -1,6 +1,6 @@
-// v127 (print do dono 11/12, Mesa Flexora): folha do exercício
-// no tema Navy — contorno marinho, pílulas marinho/dourado,
-// campos brancos legíveis. Espelho do ExerciseSheet do Expo.
+// v128 (ordem do dono 11/12): folha do exercício com o design
+// do KORPUS nas cores Navy — painel marinho profundo, primário
+// dourado, mapa anatômico emoldurado. Espelho do Expo.
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
@@ -9,27 +9,26 @@ const css = fs.readFileSync('css/style.css', 'utf8');
 const sw = fs.readFileSync('sw.js', 'utf8');
 const app = fs.readFileSync('js/app.js', 'utf8');
 
-test('modal da folha: fundo claro, título marinho, campos brancos com foco marinho', () => {
-  assert.match(css, /\.modal-card\{background:var\(--bg\);border-top:3px solid var\(--gold-l\)/);
-  assert.match(css, /\.modal-card h3\{color:var\(--navy\)/);
-  assert.match(css, /\.modal-card input,\.modal-card textarea\{background:#fff;color:var\(--navy\)/);
-  assert.match(css, /\.modal-card input:focus[^{]*\{border-color:var\(--navy\)/);
+test('modal da folha: painel marinho profundo, título branco, campos elevados', () => {
+  assert.match(css, /\.modal-card\{background:#061c33;border-top:3px solid var\(--gold-l\)/);
+  assert.match(css, /\.modal-card h3\{color:#fff;\}/);
+  assert.match(css, /\.modal-card input,\.modal-card textarea\{background:#123a63;color:#fff;/);
+  assert.match(css, /\.modal-card \.btn\.primary\{background:linear-gradient\(180deg,#ffd35c,var\(--gold-l\)\)/);
 });
 
-test('séries: linha-cartão marinho, flags marinho/dourado, feito verde', () => {
-  assert.match(css, /\.setrow\{background:#fff;border:1\.5px solid var\(--navy\)/);
-  assert.match(css, /\.set-flag\.on\{background:linear-gradient\(180deg,#1d4e7e/);
-  assert.match(css, /\.set-flag\.on\{[^}]*color:var\(--gold-l\)/);
+test('mapa anatômico emoldurado em dourado no modal', () => {
+  assert.match(app, /sheet-anatomy-fig/);
+  assert.match(app, /hydrateBodyFigures\(\$\('#modal-card'\)\)/);
+  assert.match(css, /\.sheet-anatomy-fig\{flex:0 0 62px;width:62px;height:86px;border:2px solid var\(--gold-l\)/);
+});
+
+test('séries separadas em cartão marinho, feito verde', () => {
+  assert.match(css, /\.setrow\{background:#0b2a4a;border:1px solid rgba\(122,167,199,\.45\)/);
+  assert.match(css, /\.set-flag\.on\{border:1\.5px solid var\(--gold-l\);color:#fff;\}/);
   assert.match(css, /\.set-done\.on\{background:var\(--ok\)/);
 });
 
-test('botões e Plano A/B com contorno marinho', () => {
-  assert.match(css, /\.modal-card \.btn\{background:#fff;color:var\(--navy\);border:1\.5px solid var\(--navy\)/);
-  assert.match(css, /\.ab-toggle button\{background:#fff;border:1\.5px solid var\(--navy\)/);
-  assert.match(css, /\.plates-bar\{background:#fff;color:var\(--navy\);border:1\.5px solid var\(--navy\)/);
-});
-
-test('versão v127 no SW e na Conta', () => {
-  assert.match(sw, /const CACHE = 'casal-navy-v127';/);
-  assert.match(app, /APP_VERSION = 'v127'/);
+test('versão v128 no SW e na Conta', () => {
+  assert.match(sw, /const CACHE = 'casal-navy-v128';/);
+  assert.match(app, /APP_VERSION = 'v128'/);
 });

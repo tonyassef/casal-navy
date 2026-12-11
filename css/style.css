@@ -1177,3 +1177,63 @@ input[type="file"]{font-size:14px;}
   border:1.5px solid var(--navy);border-radius:14px;padding:12px;
   box-shadow:0 3px 8px rgba(11,42,74,.35);}
 .ss-head{color:var(--navy);}
+
+/* ===== v128 (ordem do dono 11/12): folha do exercício com o
+   design do KORPUS nas cores Navy — painel marinho profundo
+   (preto do KORPUS), elevado marinho, primário dourado
+   (vermelho do KORPUS), seções separadas, mapa anatômico
+   emoldurado em dourado. Espelho do ExerciseSheet do Expo.
+   Timer de descanso (.rest-korpus/.restbar) fica como está. */
+.modal-card{background:#061c33;border-top:3px solid var(--gold-l);
+  box-shadow:0 -8px 32px rgba(0,0,0,.55);color:#fff;}
+.modal-card h3{color:#fff;}
+.modal-card .sub{color:#a8c4de;}
+.modal-card label.lbl{color:var(--gold-l);}
+.modal-card input,.modal-card textarea{background:#123a63;color:#fff;
+  border:1px solid rgba(122,167,199,.45);border-radius:10px;}
+.modal-card input:focus,.modal-card textarea:focus{border-color:var(--gold-l);
+  box-shadow:0 0 0 3px rgba(242,182,50,.35);}
+.modal-card .btn{background:#123a63;color:#fff;
+  border:1px solid rgba(122,167,199,.45);border-radius:12px;
+  box-shadow:0 2px 6px rgba(0,0,0,.35);}
+.modal-card .btn.small{border-radius:999px;}
+.modal-card .btn.primary{background:linear-gradient(180deg,#ffd35c,var(--gold-l));
+  color:#061c33;border:1px solid #b87a12;font-weight:800;
+  box-shadow:0 3px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.5);}
+.modal-card .card{background:#0b2a4a;border:1px solid rgba(122,167,199,.45);
+  border-radius:16px;box-shadow:0 3px 8px rgba(0,0,0,.35);color:#fff;}
+.ab-toggle button{background:#0b2a4a;border:1px solid rgba(122,167,199,.45);
+  border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,.35);}
+.ab-toggle button.active{background:linear-gradient(180deg,#1d4e7e 0%,var(--navy-2) 45%,var(--navy) 100%);
+  border:1.5px solid var(--gold-l);}
+.ab-toggle .ab-name{color:#fff;}
+.plan-a-only{background:#0b2a4a;border:1px solid rgba(122,167,199,.45);border-radius:12px;}
+.plan-a-only b{color:#fff;}
+.sheet-anatomy{display:flex;align-items:center;gap:14px;background:#0b2a4a;
+  border:1px solid rgba(122,167,199,.45);border-radius:16px;padding:14px;
+  margin:8px 0;box-shadow:0 3px 8px rgba(0,0,0,.35);}
+.sheet-anatomy-fig{flex:0 0 62px;width:62px;height:86px;border:2px solid var(--gold-l);
+  border-radius:10px;background:#eaf5fd;overflow:hidden;
+  box-shadow:0 0 8px rgba(242,182,50,.45);}
+.sheet-anatomy-fig .bodyfig-img{width:100%;height:100%;object-fit:contain;}
+.sheet-anatomy-txt span{display:block;color:var(--gold-l);font-weight:800;
+  font-size:12px;letter-spacing:.6px;text-transform:uppercase;}
+.sheet-anatomy-txt b{color:#fff;font-size:17px;font-weight:800;}
+.plates-panel{background:#0b2a4a;border:1px solid rgba(122,167,199,.45);border-radius:12px;}
+.plates-title{color:#fff;}
+.plates-label{color:var(--gold-l);}
+.plates-bar{background:#123a63;color:#fff;border:1px solid rgba(122,167,199,.45);}
+.plates-bar.on{border:1.5px solid var(--gold-l);color:var(--gold-l);}
+.plates-result{color:#fff;}
+.set-hint{color:#a8c4de;}
+.setrow{background:#0b2a4a;border:1px solid rgba(122,167,199,.45);
+  border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,.3);}
+.setrow.sethead{background:transparent;border:0;box-shadow:none;color:#a8c4de;}
+.setnum{color:#061c33;background:radial-gradient(circle at 50% 13px,var(--gold-l) 13px,transparent 14px);}
+.setrow input{background:#123a63;color:#fff;border:1px solid rgba(122,167,199,.45);border-radius:10px;}
+.set-flag,.set-done{background:#123a63;border:1px solid rgba(122,167,199,.45);color:#a8c4de;border-radius:12px;}
+.set-flag.on{border:1.5px solid var(--gold-l);color:#fff;}
+.set-drop{color:var(--gold-l);}
+.prefill-note{color:var(--gold-l);background:#0b2a4a;border:1px solid var(--gold);}
+.pr-calm{color:#fff;background:#0b2a4a;border:1px solid var(--gold);}
+.ss-head{color:#fff;}
