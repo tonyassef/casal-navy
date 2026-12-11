@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v121'; // exibida na tela Conta
+const APP_VERSION = 'v122'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -4105,7 +4105,8 @@ function postitHTML(p) {
   </article>`;
 }
 function muralHTML() {
-  const guardadosLink = `<button type="button" class="guardados-link" id="goto-guardados">📌 Guardados — os recados que você guardou ›</button>`;
+  const nSaved = recMeta().saved.length;
+  const guardadosLink = `<button type="button" class="guardados-link" id="goto-guardados">🔖 Guardados só pra você${nSaved ? ' (' + nSaved + ')' : ''} — os recados que você guardou ›</button>`;
   if (S.muralState === 'unavailable') return muralUnavailableHTML() + guardadosLink;
   if (S.muralState === 'error') {
     return `<div class="card mural-wait"><h3>📌 Mural</h3>
@@ -4125,7 +4126,7 @@ function muralHTML() {
        </details>`
     : '';
   return `<div class="mural-intro">Post-its de vocês dois — até 120 letras, com foto se quiser. Não expira: os 12 mais novos ficam aqui, o resto no Arquivo.</div>`
-    + grid + archive + guardadosLink;
+    + guardadosLink + grid + archive;
 }
 function muralFooterHTML() {
   return `<div class="rec-footer mural-footer">
@@ -4497,15 +4498,17 @@ function guardadosHTML(notes) {
     const v = noteView(n);
     const who = String(n.from_user_id) === myId() ? 'Você' : firstName(n.from_name || partnerDisplayName());
     const txt = v.sealedClosed ? '🔒 Recado lacrado' : (v.parsed.text || '').replace(/\s+/g, ' ').slice(0, 110);
-    return `<button type="button" class="saved-row" data-jump="${esc(n.id)}">
-      <span class="saved-who">${r.pinned === String(n.id) ? '📌 ' : ''}${esc(who)} · ${esc(fmtDT(n.created_at))}</span>
-      <span class="saved-txt">${esc(txt || (rc ? rc.mediaPlaceholder(n.media_type) : '💌'))}</span></button>`;
+    return `<div class="saved-row-wrap"><button type="button" class="saved-row" data-jump="${esc(n.id)}">
+      <span class="saved-who">${r.pinned === String(n.id) ? '📍 ' : ''}${esc(who)} · ${esc(fmtDT(n.created_at))}</span>
+      <span class="saved-txt">${esc(txt || (rc ? rc.mediaPlaceholder(n.media_type) : '💌'))}</span></button>
+      ${!v.sealedClosed && (v.parsed.text || '').trim()
+        ? `<button type="button" class="saved-mural-btn" data-saved-mural="${esc(n.id)}">📌 Fixar no Mural</button>` : ''}</div>`;
   };
-  return `<div class="card"><h3>📌 Guardados</h3>
-    <div class="sub">Os recados que você guardou e as fotos de vocês — só você vê esta lista. Toque num recado pra ver na conversa.</div>
-    ${pinned ? `<div class="saved-sec">Fixado no topo</div>${savedRow(pinned)}` : ''}
+  return `<div class="card"><h3>🔖 Guardados</h3>
+    <div class="sub">Os recados que você guardou e as fotos de vocês — só você vê esta lista. Toque num recado pra ver na conversa, ou <b>Fixar no Mural</b> pra virar post-it dos dois.</div>
+    ${pinned ? `<div class="saved-sec">Fixado no topo do Chat</div>${savedRow(pinned)}` : ''}
     ${saved.length ? `<div class="saved-sec">Recados guardados</div>${saved.map(savedRow).join('')}`
-      : '<div class="sub" style="text-align:center;padding:10px 0">Nada guardado ainda. Toque num balão da conversa e escolha <b>Guardar</b>. 💌</div>'}
+      : '<div class="sub" style="text-align:center;padding:10px 0">Nada guardado ainda. Toque num balão da conversa e escolha <b>Guardar só pra mim</b>. 💌</div>'}
     ${media.length ? `<div class="saved-sec">Fotos e vídeos</div><div class="saved-grid">${media.map(n =>
       n.media_type === 'photo'
         ? `<button type="button" class="saved-cell" data-media="${esc(n.id)}" aria-label="Ver foto"><img data-thumb="${esc(rc ? rc.thumbPath(n.media_path) : '')}" alt="foto guardada"><span>📷</span></button>`
@@ -4687,11 +4690,11 @@ function openNoteActions(n) {
       `<button type="button" class="act-emoji" data-act-react="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}</div>
     <div class="act-list">
       <button type="button" class="act-btn" data-act="reply">↩️ Responder</button>
-      <button type="button" class="act-btn" data-act="save">${saved ? '📌 Remover dos guardados' : '📌 Guardar'}</button>
-      <button type="button" class="act-btn" data-act="pin">${pinned ? '📍 Desfixar do topo' : '📍 Fixar no topo'}</button>
+      <button type="button" class="act-btn" data-act="save">${saved ? '🔖 Remover dos guardados' : '🔖 Guardar só pra mim'}</button>
+      <button type="button" class="act-btn" data-act="pin">${pinned ? '📍 Desfixar do topo do Chat' : '📍 Fixar no topo do Chat'}</button>
       ${v.parsed.kind === 'win' ? '<button type="button" class="act-btn" data-act="share">📤 Compartilhar conquista</button>' : ''}
-      ${mine && v.parsed.kind !== 'sealed' && v.parsed.kind !== 'winline' && (v.parsed.text || '').trim()
-        ? '<button type="button" class="act-btn" data-act="mural">📌 Publicar no mural</button>' : ''}
+      ${!v.sealedClosed && v.parsed.kind !== 'winline' && (v.parsed.text || '').trim()
+        ? '<button type="button" class="act-btn" data-act="mural">📌 Fixar no Mural</button>' : ''}
       ${mine ? '<button type="button" class="act-btn danger" data-act="del">🗑️ Apagar</button>' : ''}
       <button type="button" class="act-btn" data-act="close">Fechar</button>
     </div>`);
@@ -4711,18 +4714,17 @@ function openNoteActions(n) {
       if (saved) rr.saved = rr.saved.filter(id => id !== String(n.id));
       else rr.saved.push(String(n.id));
       persistRecMeta();
-      toast(saved ? 'Removido dos guardados.' : 'Guardado! 📌 Fica em Guardados, no fim do Mural.');
+      toast(saved ? 'Removido dos guardados.' : 'Guardado só pra você 🔖 Fica em Guardados, no topo do Mural.');
       renderRecados();
     } else if (act === 'pin') {
       recMeta().pinned = pinned ? null : String(n.id);
       persistRecMeta();
-      toast(pinned ? 'Desfixado.' : 'Fixado no topo da conversa 📍');
+      toast(pinned ? 'Desfixado do topo do Chat.' : 'Fixado no topo do Chat 📍');
       renderRecados();
     } else if (act === 'share') {
       shareWin(n);
     } else if (act === 'mural') {
-      const mc = MC();
-      openPostitEditor(null, mc ? mc.toPostItText(v.parsed.text) : v.parsed.text);
+      fixarNoMural(n);
     } else if (act === 'del') {
       if (!confirm('Apagar este recado?')) return;
       await Store.deleteNote(n.id);
@@ -4734,6 +4736,22 @@ function openNoteActions(n) {
       renderRecados();
     }
   }));
+}
+/* Fixar no Mural: qualquer mensagem com texto (minha ou dela) vira
+   post-it dos dois, com autoria; se já estiver lá, não duplica. */
+function fixarNoMural(n) {
+  const mc = MC();
+  const v = noteView(n);
+  const mine = String(n.from_user_id) === myId();
+  const author = firstName(n.from_name || partnerDisplayName());
+  const preset = mc ? mc.noteToPostIt(v.parsed.text, author, mine) : v.parsed.text;
+  if (mc && mc.alreadyOnMural(S.mural || [], preset)) {
+    S.recMode = 'mural';
+    renderRecados();
+    toast('Essa já está fixada no Mural 📌');
+    return;
+  }
+  openPostitEditor(null, preset);
 }
 async function reactTo(n, emoji) {
   try {
@@ -4796,6 +4814,8 @@ function wireChatDelegation() {
       if (p) openMediaViewer({ id: p.id, media_path: p.media_path, media_type: 'photo' });
       return;
     }
+    const savedMural = find('[data-saved-mural]');
+    if (savedMural) { const n = byId(savedMural.dataset.savedMural); if (n) fixarNoMural(n); return; }
     const jump = find('[data-jump]');
     if (jump) { S.recMode = 'chat'; _recadosOpened = true; renderRecados({ focusId: jump.dataset.jump }); return; }
     const winReact = find('[data-win-react]');

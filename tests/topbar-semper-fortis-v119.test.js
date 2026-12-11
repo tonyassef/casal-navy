@@ -9,7 +9,7 @@ for (const b of bars) {
   assert.match(b, /semper-logo/, 'logo no meio: ' + b);
   assert.match(b, /⚓/, 'âncora');
   assert.match(b, /Semper Fortis/, 'escrita Semper Fortis');
-  // v121: logo em pílula separada EM CIMA, faixa título/dia abaixo
+  // v122: logo em pílula separada EM CIMA, faixa título/dia abaixo
   assert.ok(b.indexOf('semper-logo') < b.indexOf('topbar-faixa'), 'logo acima da faixa');
   assert.ok(b.indexOf('topbar-faixa') < b.indexOf('</h2>'), 'título dentro da faixa abaixo');
 }
@@ -30,5 +30,5 @@ assert.match(word, /Georgia/, 'fonte diferente (serifada)');
 assert.match(word, /color:#f2b632/, 'dourada');
 assert.match(css, /\.topbar h2\{[^}]*min-width:0/, 'título encolhe, sem overflow');
 assert.match(css, /\.topbar \.date\{[^}]*text-align:right/, 'dia do outro lado');
-assert.match(html, /style\.css\?v=121/);
+assert.match(html, /style\.css\?v=122/);
 console.log('topbar-semper-fortis-v119 ok');

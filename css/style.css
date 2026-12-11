@@ -83,9 +83,24 @@ body.rest-on.rest-mini .modal-card{padding-bottom:calc(var(--tabbar-h) + var(--r
 /* auth */
 /* login: aquarela do casal de NWU (ASSEF/AGUILAR) de fundo — pedido do Tony, 01/12/2026 (substitui o restaurante das rosas) */
 #screen-auth{position:relative;min-height:100vh;}
+/* v122 (print do dono 10/12): textos do login sumiam sobre a
+   foto do casal. Véu marinho escuro sobre a arte (foto segue
+   visível) + cartão translúcido escuro atrás do formulário e
+   letras claras/douradas — contraste forte em tudo. */
 #screen-auth::before{content:"";position:absolute;inset:0;z-index:0;
-  background:linear-gradient(180deg,rgba(234,245,253,.66),rgba(234,245,253,.30) 45%,rgba(234,245,253,.58)),
+  background:linear-gradient(180deg,rgba(7,21,36,.38),rgba(7,21,36,.55) 45%,rgba(7,21,36,.78)),
              url('../img/fundo-casal.svg') center/cover no-repeat;}
+#screen-auth .brand h1{color:#f2b632;text-shadow:0 2px 10px rgba(7,21,36,.85);}
+#screen-auth .brand p{display:inline-block;padding:5px 14px;border-radius:999px;
+  background:rgba(7,21,36,.78);border:1px solid rgba(242,182,50,.55);
+  color:#ffd97a;font-weight:600;}
+#screen-auth .tabs,#screen-auth .auth-form,#screen-auth .err,
+#screen-auth .hint,#screen-auth #auth-cancel{position:relative;}
+#screen-auth .auth-card{margin-top:auto;background:rgba(7,21,36,.72);border:1px solid rgba(242,182,50,.35);
+  border-radius:20px;padding:16px 14px 8px;box-shadow:0 14px 34px rgba(7,21,36,.45);}
+#screen-auth .err{color:#ffb3ba;font-weight:600;}
+#screen-auth .hint{color:#eaf5fd;}
+#screen-auth .hint a{color:#ffd97a;}
 .auth-wrap{padding:36px 22px;max-width:400px;width:100%;margin:0 auto;position:relative;z-index:1;
   display:flex;flex-direction:column;min-height:calc(100vh - var(--tabbar-h) - 24px);}
 /* caixa de login no centro inferior: foto do casal e o uniforme inteiro aparecem acima — pedido do Tony, 01/12/2026 */
@@ -1072,3 +1087,7 @@ input[type="file"]{font-size:14px;}
 .chip,.mmap-chip,.react-chip{max-width:100%;}
 .fech-phase{text-overflow:ellipsis;}
 .fech-alvo{min-width:0;overflow-wrap:anywhere;}
+
+.saved-row-wrap{margin-bottom:8px}
+.saved-row-wrap .saved-row{margin-bottom:4px}
+.saved-mural-btn{display:block;width:100%;min-height:44px;border:1.5px solid var(--navy);border-radius:12px;background:linear-gradient(180deg,#123a66,#0b2a4a);color:#f2b632;font-weight:700;font-size:15px;cursor:pointer}

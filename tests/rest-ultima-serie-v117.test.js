@@ -54,7 +54,7 @@ assert.ok(!app.includes('if (rw.done) startRestTimer'), 'disparo incondicional v
 assert.match(app, /#m-timer[\s\S]*?startRestTimer\(restToSec\(st\.rest\), name\)/);
 
 // 3) versão amarrada (v118)
-assert.match(sw, /const CACHE = 'casal-navy-v121';/);
-assert.match(app, /APP_VERSION = 'v121'/);
-assert.ok(html.includes('css/style.css?v=121') && html.includes('js/app.js?v=100'));
+assert.match(sw, /const CACHE = 'casal-navy-v122';/);
+assert.match(app, /APP_VERSION = 'v122'/);
+assert.ok(html.includes('css/style.css?v=122') && html.includes('js/app.js?v=100'));
 console.log('rest-ultima-serie-v117 ok');
