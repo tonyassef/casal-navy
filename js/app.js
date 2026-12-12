@@ -92,7 +92,7 @@ $('#modal').addEventListener('click', e => {
   if (modalBackdropClose) modalBackdropClose(); else closeModal();
 });
 
-const APP_VERSION = 'v129'; // exibida na tela Conta
+const APP_VERSION = 'v130'; // exibida na tela Conta
 /* ---------- estado ---------- */
 const S = {
   plan: null, logs: [], meta: { rotation_index: 0 },
@@ -936,6 +936,14 @@ function loadBodySide(side) {
   }
   return bodyImgCache[side];
 }
+/* Pré-carga do boneco (11/12, vídeo do dono): frente+costas
+   decodificam no idle da abertura — a folha do exercício não
+   espera o mapa anatômico carregar. */
+(function preloadBodyAssets() {
+  const go = () => { loadBodySide('front').catch(() => {}); loadBodySide('back').catch(() => {}); };
+  if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 3000 });
+  else setTimeout(go, 800);
+})();
 const bodyRenderCache = {};
 /* tintOf: nome-da-figura -> [r,g,b] (recuperação) OU Set de
    nomes acesos (músculo do dia, vermelho do FIGURE_SKSL). */

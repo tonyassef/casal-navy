@@ -29,6 +29,6 @@ test('séries separadas em cartão marinho, feito verde', () => {
 });
 
 test('versão v129 no SW e na Conta', () => {
-  assert.match(sw, /const CACHE = 'casal-navy-v129';/);
-  assert.match(app, /APP_VERSION = 'v129'/);
+  assert.match(sw, /const CACHE = 'casal-navy-v130';/);
+  assert.match(app, /APP_VERSION = 'v130'/);
 });

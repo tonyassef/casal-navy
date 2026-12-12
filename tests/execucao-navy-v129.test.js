@@ -23,7 +23,7 @@ test('Finalização no mesmo painel/tema', () => {
   assert.match(css, /\.exec-panel \.fin-card select,\.exec-panel \.fin-card input\{background:#123a63;color:#fff;/);
 });
 
-test('versão v129 no SW e na Conta', () => {
-  assert.match(sw, /const CACHE = 'casal-navy-v129';/);
-  assert.match(app, /APP_VERSION = 'v129'/);
+test('versão v130 no SW e na Conta', () => {
+  assert.match(sw, /const CACHE = 'casal-navy-v130';/);
+  assert.match(app, /APP_VERSION = 'v130'/);
 });
