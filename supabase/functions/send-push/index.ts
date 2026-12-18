@@ -281,6 +281,7 @@ async function apnsPushToUser(
   route: { target: string; channel: string },
   platform = "ios",
   topic = "app.korpus.fitness",
+  cleanup = true,
 ): Promise<{ sent: number }> {
   const jwt = await apnsJwt();
   if (!jwt) return { sent: 0 }; // sem a chave APNs: perna inerte
@@ -326,7 +327,7 @@ async function apnsPushToUser(
         sent++;
       } else if (res.status === 410 || res.status === 400) {
         const errBody = await res.json().catch(() => null);
-        if (res.status === 410 || errBody?.reason === "BadDeviceToken" || errBody?.reason === "Unregistered" || errBody?.reason === "DeviceTokenNotForTopic" || errBody?.reason === "BadTopic") {
+        if (cleanup && (res.status === 410 || errBody?.reason === "BadDeviceToken" || errBody?.reason === "Unregistered" || errBody?.reason === "DeviceTokenNotForTopic" || errBody?.reason === "BadTopic")) {
           await supabase.from("push_tokens").delete().eq("token", row.token);
         }
       }
@@ -448,12 +449,61 @@ serve(async (req) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   const sharedSecret = Deno.env.get("SEND_PUSH_SECRET") || "";
   const fromServiceRole = serviceKey !== "" && authz === `Bearer ${serviceKey}`;
+  const coachSecret = Deno.env.get("COACH_ANNOUNCE_SECRET") || "";
   const fromSharedSecret =
-    sharedSecret !== "" && req.headers.get("x-korpus-secret") === sharedSecret;
+    (sharedSecret !== "" && req.headers.get("x-korpus-secret") === sharedSecret) ||
+    (coachSecret !== "" && req.headers.get("x-coach-secret") === coachSecret);
   if (!fromServiceRole && !fromSharedSecret)
     return json({ error: "unauthorized" }, 401);
   try {
     const body = await req.json().catch(() => ({}));
+    // Coach KORPUS (17/12): aviso de nova versão pros testadores.
+    // Token iOS do Coach registra platform='ios' (igual KORPUS), mas o
+    // tópico APNs é app.korpus.coach; cleanup=false pra nunca apagar
+    // token do KORPUS normal de quem ainda não abriu o Coach.
+    if (String(body.type || "") === "coach_announce") {
+      const adminC = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      );
+      const ids = Array.isArray(body.user_ids) ? body.user_ids.map(String).slice(0, 10) : [];
+      const payloadC = {
+        title: String(body.title || "Coach KORPUS"),
+        body: String(body.body || ""),
+        type: "coach_announce",
+        tag: "coach-nova-versao",
+      };
+      const results: Record<string, number> = {};
+      for (const uid of ids) {
+        const apns = await apnsPushToUser(adminC, uid, payloadC, { target: "hoje", channel: "sistema" }, "ios", "app.korpus.coach", false).catch(() => ({ sent: 0 }));
+        const fcm = await fcmPushToUser(adminC, uid, payloadC, { target: "hoje", channel: "sistema" }, ["android"]).catch(() => ({ sent: 0 }));
+        results[uid] = (apns.sent || 0) + (fcm.sent || 0);
+      }
+      return json({ ok: true, results });
+    }
+    // Aviso direto por app (17/12): scope 'korpus' ou 'navy', mesmas
+    // pernas do pushEverywhere (web/FCM/APNs do app certo). Mesma
+    // trava de chamada acima — só service role ou segredo.
+    if (String(body.type || "") === "app_announce") {
+      const scope = String(body.scope || "") === "navy" ? "navy" : "korpus";
+      const adminA = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      );
+      const ids = Array.isArray(body.user_ids) ? body.user_ids.map(String).slice(0, 10) : [];
+      const payloadA = {
+        title: String(body.title || "KORPUS"),
+        body: String(body.body || ""),
+        type: "app_announce",
+        tag: String(body.tag || "aviso"),
+      };
+      const results: Record<string, number> = {};
+      for (const uid of ids) {
+        const res = await pushEverywhere(adminA, uid, payloadA, { target: "hoje", channel: "social" }, scope).catch(() => ({ sent: 0 }));
+        results[uid] = res.sent || 0;
+      }
+      return json({ ok: true, scope, results });
+    }
     const table = String(body.table || "");
     const record = body.record || {};
     if (table !== "couple_notes" && table !== "gym_checkins" && table !== "spotme_pings" && table !== "spotme_duels")
